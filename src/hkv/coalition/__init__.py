@@ -212,7 +212,9 @@ def refresh_blocs(conn: psycopg.Connection) -> int:
 
 
 def apply_overrides(conn: psycopg.Connection, path: Path = OVERRIDES) -> Counter[str]:
-    """Curated roles replace derived ones for their dates: the derived rows are cut around the override."""
+    """Curated roles replace derived ones for their dates: the derived rows are cut around the override. An entry with
+    `government` applies only to that government's rows, so it can be written on the day a government is sworn in and
+    takes effect once the source publishes its posts, not under the outgoing government before then."""
     counts: Counter[str] = Counter()
     entries = tomllib.loads(path.read_text(encoding="utf-8")).get("override", []) if path.exists() else []
     for e in entries:
@@ -222,9 +224,12 @@ def apply_overrides(conn: psycopg.Connection, path: Path = OVERRIDES) -> Counter
             continue
         lo = dt.date.fromisoformat(e["from"])
         hi = dt.date.fromisoformat(e["to"]) if e.get("to") else None
+        gov_only = e.get("government")
         rows = conn.execute(
             """DELETE FROM faction_alignment WHERE faction_id = %s AND valid && daterange(%s, %s)
-               RETURNING government_number, lower(valid), upper(valid), role, evidence, origin""", (fid[0], lo, hi)).fetchall()
+                 AND (%s::int IS NULL OR government_number = %s::int)
+               RETURNING government_number, lower(valid), upper(valid), role, evidence, origin""",
+            (fid[0], lo, hi, gov_only, gov_only)).fetchall()
         for gov, rlo, rhi, role, evidence, origin in rows:
             for plo, phi in _subtract([(rlo, rhi or dt.date(9999, 1, 1))], [(lo, hi or dt.date(9999, 1, 1))]):
                 conn.execute("""INSERT INTO faction_alignment (faction_id, government_number, valid, role, evidence, origin)

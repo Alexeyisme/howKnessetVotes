@@ -52,6 +52,20 @@ def test_new_knesset_has_no_coalition_under_the_outgoing_government(db):
         assert role(conn, LIKUD, "2023-06-01") == "coalition"         # the outgoing Knesset is unchanged
 
 
+def test_override_for_a_new_government_waits_for_its_posts(db, tmp_path):
+    """An override written on the swearing-in day, before the source has the new government's posts, does not give the
+    faction a role under the outgoing government."""
+    from hkv.coalition import apply_overrides
+    f = tmp_path / "o.toml"
+    f.write_text(f'[[override]]\nfaction = {NEW_FACTION}\ngovernment = 38\nfrom = "2026-12-10"\nto = ""\n'
+                 'role = "external_support"\nevidence = "test"\n')
+    with psycopg.connect(db) as conn:
+        assert apply_overrides(conn, f)["overrides"] == 1
+        assert role(conn, NEW_FACTION, "2026-12-15") == "unknown"            # still the outgoing (37th) government
+        assert role(conn, NEW_FACTION, "2027-02-01") == "external_support"   # the 38th, once its posts are in
+        conn.rollback()
+
+
 def test_new_knesset_is_listed_before_its_first_vote(db):
     from fastapi.testclient import TestClient
 

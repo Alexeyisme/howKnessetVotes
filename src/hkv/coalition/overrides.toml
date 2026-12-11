@@ -1,6 +1,7 @@
 # Curated corrections to the coalition roles derived from government posts (src/hkv/coalition/__init__.py).
 # Each entry replaces the derived role of one faction (KNS_Faction.Id) for [from, to) - `to` empty = open.
 # role: coalition | opposition | external_support | unknown. evidence: what the correction is based on.
+# government (optional): apply only to that government's rows, e.g. an entry written before the source has its posts.
 
 [[override]]
 faction = 948          # Yamina, 23rd Knesset
@@ -50,3 +51,11 @@ from = "2005-01-12"
 to = "2005-03-30"
 role = "coalition"
 evidence = "UTJ joined the 30th government's coalition with Labor in January 2005; its deputy-minister posts start on 2005-03-30"
+
+[[override]]
+faction = 1123         # Ra'am (United Arab List), 26th Knesset
+government = 38
+from = "2026-12-10"
+to = ""
+role = "external_support"
+evidence = "Ra'am voted for the 38th government (Eisenkot) in the confidence vote of 2026-12-10 without signing a coalition agreement or taking a post; Axios and the Jerusalem Post, 2026-12-10, report it is expected to join later"

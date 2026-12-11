@@ -78,7 +78,7 @@ he = "זהות"
 ru = "Зеут"
 en = "Zehut"
 ar = "زهوت"
-factions = [1114]
+factions = [1114, 1124]
 
 [party.labor]
 he = "העבודה"

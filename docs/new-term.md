@@ -25,6 +25,12 @@ hand, in order, once the Knesset publishes the new Knesset's data. Every step is
     rolled back, the update fails and Telegram alerts. After checking the source, `hkv update
     --accept-source-changes` applies it once. A new Knesset whose memberships come a day after the old ones close
     trips it too: that is the moment to look anyway.
+- **2026-12-02:** Zehut (Feiglin) split from the Religious Zionism–Zehut list into its own faction (1124); its names
+  and party link were added on 2026-12-11.
+- **2026-12-10:** the 38th government (Eisenkot) was sworn in, 58-50: Yashar, Yesh Atid, The Democrats, Yisrael Beytenu
+  and UTJ, with Ra'am voting for it from outside (an `external_support` override for government 38, which waits for
+  the source's posts) and the Joint List abstaining. On 2026-12-11 the source still had Be'Yahad as one faction of 12,
+  though six of its MKs joined Yashar and Yesh Atid sits apart; expect new factions once the Knesset registers the split.
 - **How to know it has been published:** `hkv-newterm.timer` (hourly, from 2026-11-10) sends a Telegram message when
   the 26th Knesset's MKs and factions first appear in the database, and again when a government of the 26th Knesset is
   sworn in, each with the `hkv newterm` report ([scripts/newterm-check.sh](../scripts/newterm-check.sh)). The data comes

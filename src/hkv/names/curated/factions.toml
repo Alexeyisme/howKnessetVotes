@@ -1135,3 +1135,8 @@ en = "Religious Zionism headed by Bezalel Smotrich and Zehut headed by Moshe Fei
 en_short = "Religious Zionism–Zehut"
 ar = "الصهيونية الدينية برئاسة بتسلئيل سموتريتش وزهوت برئاسة موشيه فيغلين"
 ar_short = "الصهيونية الدينية–زهوت"
+[faction.1124]
+# Zehut (Moshe Feiglin) split from the Religious Zionism–Zehut list; the source starts the faction on 2026-12-02
+ru = "Зеут"
+en = "Zehut"
+ar = "زهوت"
