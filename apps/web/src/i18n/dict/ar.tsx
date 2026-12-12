@@ -75,7 +75,7 @@ export const ar: Dict = {
   choiceShort: { for: "مع", against: "ضد", abstain: "امتنع" },
   participation: {
     cast: "صوّت", present_not_voting: "حاضر، لم يصوّت", participated_choice_unavailable: "صوّت، الخيار غير معروف",
-    absent_reported: "سُجّل غائبًا", declared_nonparticipation: "أعلن عدم المشاركة", unknown: "رمز غير معروف",
+    absent_reported: "سُجّل غائبًا", declared_nonparticipation: "أعلن عدم المشاركة", unknown: "رمز غير معروف", no_record: "لا سجلّ",
   },
   majority: { for: "أغلبية مع", against: "أغلبية ضد", abstain: "أغلبية ممتنعة", mixed: "لا أغلبية", none: "لم يصوّتوا" } as Record<Majority, string>,
   origin: { private: "خاص", government: "حكومي", committee: "من لجنة" },
@@ -251,9 +251,16 @@ export const ar: Dict = {
     photoCredit: "الصورة: موقع الكنيست",
     withCoalition: "صوّت مع الائتلاف", withCoalitionUnit: "تصويتات كان للائتلاف فيها أغلبية",
     compareLink: "قارن مع عضو آخر ←", topicFilter: "الموضوع",
-    summary: (p) => <>شارك في <strong>{p.part}</strong> من التصويتات بالأسماء التي جرت خلال عضويته ({p.cast} من {p.avail}).
-      {" "}صوّت خلافًا لأغلبية حزبه <strong>{cnt(p.dev, "مرة واحدة", "مرتين", "مرات", "مرة")}</strong> من أصل {p.comparable} تصويتًا قابلًا للمقارنة.
-      {p.initiated > 0 && <> بادر إلى {cnt(p.initiated, "اقتراح قانون واحد", "اقتراحَي قانون", "اقتراحات قوانين", "اقتراح قانون")} وصلت إلى تصويت في الهيئة العامة.</>}</>,
+    part: (p) => <>{p.term ? kn(p.term) : "كل الدورات"}: شارك في <strong>{p.cast} من {p.avail}</strong> من التصويتات بالأسماء ({p.pct}).</>,
+    factionIn: (term) => `الحزب في ${kn(term)}:`,
+    posts: "في الحكومة خلال هذه الدورة:",
+    postKind: { prime_minister: "رئيس الحكومة", minister: "وزير", deputy_minister: "نائب وزير", other: "منصب حكومي" },
+    keyTitle: "قوانين خلافية",
+    keyLead: (term) => `التصويتات النهائية في ${kn(term)} التي صوّت فيها الائتلاف والمعارضة بشكل مختلف (قبل تشكيل الحكومة: الكتل).`,
+    keyOf: (n) => `تصويتات كهذه خلال العضوية: ${n}.`,
+    keyLatest: "الأحدث:",
+    keyNote: "«لا سجلّ»: العضو غير مذكور في قائمة التصويت بالأسماء. ليس امتناعًا ولا تسجيل غياب.",
+    keyAll: "كل التصويتات النهائية ↓",
     participation: "المشاركة في التصويت بالأسماء", participationUnit: "تصويتات خلال العضوية",
     deviation: "صوّت خلافًا لأغلبية الحزب", deviationUnit: "تصويتات قابلة للمقارنة",
     bills: "اقتراحات قوانين وصلت إلى التصويت", billsDetail: (n) => `كمبادر؛ وانضمّ إلى ${n} أخرى`,

@@ -25,9 +25,11 @@ type Row = { vote: VoteSummary; party?: FactionVote };
  *  (`faction`: the party's list, each card saying how its majority voted; `keep`: query parameters the view links
  *  carry). When the visitor has not picked a view and the default one is empty, `fallback` is shown instead (a topic
  *  with no contested votes shows its final votes). */
-export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fallback, faction, keep = {}, lead }: {
+export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fallback, faction, keep = {}, lead, compact = false }: {
   base: string; sp: Record<string, string | string[] | undefined>; filter?: Record<string, string>;
   defaultView?: string; fallback?: string; faction?: { id: number; name: string }; keep?: Record<string, string>;
+  /** on a phone: the outcome, the title, the tally and the party's line only (a party page: a full card was a screen each) */
+  compact?: boolean;
   /** a chip before the views that leads to a page of its own (the new Knesset's overview, which is what `base` alone
    *  shows then): every view link names its view */
   lead?: { label: string; href: string };
@@ -58,12 +60,13 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
   return (
     <>
       {d.lead[view.key] && <p className="muted" style={{ marginBottom: 12 }}>{d.lead[view.key]}</p>}
-      {/* "bills, all readings" only repeats the reading chips where it is not the default (topic and party pages) */}
+      {/* "bills, all readings" only repeats the reading chips where it is not the default (topic and party pages); a
+          view the page fell back to sits in the row, so the folded filters do not open by themselves */}
       <ViewChips current={view.key} href={href} hide={defaultView === "main" ? [] : ["main"]} lead={lead}
-                 primary={lead ? ["main", "all"] : [defaultView, "contested", "all"]} />
+                 primary={lead ? ["main", "all"] : [defaultView, "contested", "all", ...(picked ? [] : [view.key])]} />
       <VoteCards>
         {res.rows.map(({ vote, party }, i) => (
-          <VoteCard key={vote.id} vote={vote} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)}
+          <VoteCard key={vote.id} vote={vote} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
                     note={party && <><strong>{faction!.name}: {t.d.majority[party.majority]}</strong>{" "}
                       <span className="num muted">({t.d.rc.line(party.faction_counts.for, party.faction_counts.against, party.faction_counts.abstain)})</span></>} />
         ))}

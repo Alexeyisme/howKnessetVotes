@@ -248,3 +248,63 @@ def test_compare_pagination_contract_and_bad_cursors(client, kind, a, b):
                       base64.urlsafe_b64encode(b'["2025-01-01"]').decode()]:
         assert client.get(f'/api/v1/compare/{kind}', params={**params, 'cursor': malformed}).status_code == 400
     assert client.get(f'/api/v1/compare/{kind}', params={**params, 'limit': 101}).status_code == 422
+
+
+def test_member_stats_for_one_knesset(client):
+    """?term= counts the statistics for that Knesset's votes only; the vote list takes the same filter."""
+    whole = client.get(f"/api/v1/members/{DISSENTER}").json()["data"]
+    one = client.get(f"/api/v1/members/{DISSENTER}", params={"term": 25}).json()["data"]
+    assert whole["stats_term"] is None and one["stats_term"] == 25
+    assert one["stats"]["deviation_from_faction"]["numerator"] == 1          # every vote of the slice is in the 25th
+    assert one["stats"]["participation"] == whole["stats"]["participation"]
+    other = client.get(f"/api/v1/members/{DISSENTER}", params={"term": 24}).json()["data"]["stats"]
+    assert other["participation"]["numerator"] == 0 and other["deviation_from_faction"]["denominator"] == 0 and other["choices"] == {}
+    votes = lambda term: [v["vote"]["id"] for v in client.get(f"/api/v1/members/{DISSENTER}/votes", params={"term": term}).json()["data"]]
+    assert 37689 in votes(25) and votes(24) == []
+
+
+def test_member_key_votes_list_no_record(client):
+    """The contested final votes of a Knesset held during the member's mandate, the ones with no record of the
+    member included: no record is its own answer, not an abstention."""
+    key = lambda mid, **p: client.get(f"/api/v1/members/{mid}/key-votes", params=p).json()["data"]
+    assert key(DISSENTER, term=25) == {"term": 25, "total": 0, "counts": {}, "votes": []}   # nothing is contested yet
+    with client.app.state.pool.connection() as conn:
+        conn.execute("INSERT INTO vote_bloc SELECT id, 0, 0, 0, 0, 0, 0, true FROM vote WHERE knesset_vote_id = 46699")   # the third reading
+        voted, absent = (conn.execute(f"""
+            SELECT p.knesset_person_id AS id FROM person p JOIN mandate m ON m.person_id = p.id AND m.valid @> date '2026-07-28'
+            WHERE {'' if has else 'NOT'} EXISTS (SELECT 1 FROM ballot b JOIN vote v ON v.id = b.vote_id
+                                                 WHERE b.person_id = p.id AND v.knesset_vote_id = 46699 AND b.choice IS NOT NULL)
+              AND EXISTS (SELECT 1 FROM faction_membership fm WHERE fm.person_id = p.id AND fm.valid @> date '2026-07-28')
+            ORDER BY 1 LIMIT 1""").fetchone()["id"] for has in (True, False))
+    try:
+        k = key(voted)                                                     # the member's latest Knesset by default
+        assert k["term"] == 25 and k["total"] == 1 and sum(k["counts"].values()) == 1 and "no_record" not in k["counts"]
+        assert [(v["vote"]["id"], v["participation"]) for v in k["votes"]] == [(46699, "cast")] and k["votes"][0]["choice"]
+        k = key(absent, term=25)
+        assert k["counts"] == {"no_record": 1}
+        v = k["votes"][0]
+        assert (v["vote"]["id"], v["choice"], v["participation"], v["deviates"]) == (46699, None, "no_record", None)
+        assert v["faction"]["term"] == 25                                  # the faction on the vote date, though there is no ballot
+        assert key(absent, term=24)["total"] == 0
+    finally:
+        with client.app.state.pool.connection() as conn:
+            conn.execute("DELETE FROM vote_bloc WHERE vote_id = (SELECT id FROM vote WHERE knesset_vote_id = 46699)")
+
+
+def test_member_government_posts_of_a_knesset(client):
+    """With ?term= the member's government posts that overlap the Knesset are listed; the same title held without a
+    break is one entry, and the Prime Minister is one whatever position code the row carries."""
+    with client.app.state.pool.connection() as conn:
+        pid = conn.execute("SELECT id FROM person WHERE knesset_person_id = %s", (DISSENTER,)).fetchone()["id"]
+        for row_id, position, duty, valid in ((900001, 45, "ראש הממשלה", "[2022-12-29,2024-01-01)"), (900002, 39, "ראש הממשלה", "[2024-01-01,2026-11-10)"),
+                                              (900003, 40, "סגן שר החינוך", "[2023-01-01,2023-06-01)"), (900004, 39, "שר האוצר", "[2019-01-01,2020-01-01)")):
+            conn.execute("""INSERT INTO gov_position (knesset_position_row_id, person_id, knesset_person_id, government_number, position_id, duty_he, valid)
+                            VALUES (%s, %s, %s, 37, %s, %s, %s::daterange)""", (row_id, pid, DISSENTER, position, duty, valid))
+    try:
+        posts = client.get(f"/api/v1/members/{DISSENTER}", params={"term": 25}).json()["data"]["posts"]
+        assert [(p["kind"], p["duty_he"], p["valid_from"], p["valid_to"]) for p in posts] == [
+            ("prime_minister", "ראש הממשלה", "2022-12-29", "2026-11-10"), ("deputy_minister", "סגן שר החינוך", "2023-01-01", "2023-06-01")]
+        assert client.get(f"/api/v1/members/{DISSENTER}").json()["data"]["posts"] == []   # the whole career: not listed
+    finally:
+        with client.app.state.pool.connection() as conn:
+            conn.execute("DELETE FROM gov_position WHERE knesset_position_row_id >= 900001")

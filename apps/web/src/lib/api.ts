@@ -169,11 +169,20 @@ export interface MemberDetail extends MemberSummary {
     bills_initiated: number;
     bills_joined: number;
   };
+  /** the Knesset `stats` are counted for; null: every Knesset the member sat in */
+  stats_term?: number | null;
+  /** with ?term=: government posts held during that Knesset (official Hebrew title; the same title without a break is one entry) */
+  posts?: (Interval & { government: number; kind: string; duty_he: string | null; ministry_he: string | null })[];
 }
+
+/** A member on the contested final votes of one Knesset held during their mandate: all of them counted (`counts` adds
+ *  up to `total`; "no_record" is its own key), the latest listed. */
+export interface MemberKeyVotes { term: number; total: number; counts: Record<string, number>; votes: MemberVote[] }
 
 export interface MemberVote {
   vote: VoteSummary;
   choice: Choice | null;
+  /** the ballot's; "no_record" (key votes only): the roll call has no record of the member */
   participation: string;
   faction: FactionRef | null;
   faction_majority: Majority;
@@ -322,7 +331,8 @@ function qs(params: Params): string {
 
 export const getTerms = () => get<PageOf<Term>>(`/api/v1/terms`);
 export const listMembers = (p: Params) => get<PageOf<MemberSummary>>(`/api/v1/members${qs(p)}`);
-export const getMember = (id: number) => get<{ data: MemberDetail; meta: Meta }>(`/api/v1/members/${id}`);
+export const getMember = (id: number, p: Params = {}) => get<{ data: MemberDetail; meta: Meta }>(`/api/v1/members/${id}${qs(p)}`);
+export const getMemberKeyVotes = (id: number, p: Params = {}) => get<{ data: MemberKeyVotes; meta: Meta }>(`/api/v1/members/${id}/key-votes${qs(p)}`);
 export const getMemberVotes = (id: number, p: Params) => get<PageOf<MemberVote>>(`/api/v1/members/${id}/votes${qs(p)}`);
 export const listFactions = (p: Params) => get<PageOf<FactionSummary>>(`/api/v1/factions${qs(p)}`);
 export const getFaction = (id: number) => get<{ data: FactionDetail; meta: Meta }>(`/api/v1/factions/${id}`);

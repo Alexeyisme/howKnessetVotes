@@ -79,20 +79,40 @@ class MemberStats(BaseModel):
     bills_joined: int
 
 
+class GovernmentPost(Interval):
+    """A post in a government (gov_position): the official Hebrew title, and what kind of post it is."""
+    government: int
+    kind: Literal["prime_minister", "minister", "deputy_minister", "other"]
+    duty_he: str | None
+    ministry_he: str | None
+
+
 class MemberDetail(MemberSummary):
     mandates: list[MandateOut]
     factions: list[MembershipOut]
     stats: MemberStats
+    # with ?term=: the member's government posts during that Knesset (a minister's missing roll-call records need the
+    # context); the same title held without a break is one entry
+    posts: list[GovernmentPost] = []
+    stats_term: int | None = None   # the Knesset `stats` are counted for (?term=); None: every Knesset the member sat in
 
 
 class MemberVote(BaseModel):
     vote: VoteSummary
     choice: Choice | None
-    participation: str
+    participation: str   # the ballot's; "no_record" (key votes only) when the roll call has no record of the member
     faction: FactionRef | None
     faction_majority: Literal["for", "against", "abstain", "mixed", "none"]
     deviates: bool | None  # None when there is no comparable faction majority
     speeches: int | None = None  # final votes on a bill with a debate summary: the member's speeches in that debate
+
+
+class MemberKeyVotes(BaseModel):
+    """A member on the contested final votes of one Knesset held during their mandate: all of them counted, the latest listed."""
+    term: int
+    total: int
+    counts: dict[str, int]   # for / against / abstain / present_not_voting / other / no_record; they add up to `total`
+    votes: list[MemberVote]
 
 
 class PartyRef(BaseModel):
@@ -478,7 +498,8 @@ def member_photo(member_id: int, conn: Conn):
 
 @router.get("/members/{member_id}", response_model=One[MemberDetail])
 @with_names
-def get_member(member_id: int, conn: Conn):
+def get_member(member_id: int, conn: Conn,
+               term: Annotated[int | None, Query(description="count `stats` for this Knesset only (R2); default: every Knesset the member sat in")] = None):
     pid = person_id(conn, member_id)
     r = conn.execute(f"{MEMBER_SELECT} WHERE p.id = %s", (pid,)).fetchone()
     mandates = conn.execute("SELECT term_number AS term, lower(valid) AS valid_from, upper(valid) AS valid_to FROM mandate WHERE person_id = %s ORDER BY lower(valid)",
@@ -486,34 +507,39 @@ def get_member(member_id: int, conn: Conn):
     factions = conn.execute(
         """SELECT f.knesset_faction_id, f.name_he, f.term_number, lower(fm.valid) AS valid_from, upper(fm.valid) AS valid_to
            FROM faction_membership fm JOIN faction f ON f.id = fm.faction_id WHERE fm.person_id = %s ORDER BY lower(fm.valid)""", (pid,)).fetchall()
+    # one Knesset: its votes only (a vote belongs to the Knesset it was held in)
+    q = {"pid": pid, "term": term}
+    in_term = "AND v.term_number = %(term)s" if term else ""
     choices = {x["k"]: x["v"] for x in conn.execute(
-        """SELECT CASE WHEN choice IS NOT NULL THEN choice WHEN participation = 'present_not_voting' THEN participation ELSE 'other' END AS k,
-                  count(*) AS v FROM ballot WHERE person_id = %s GROUP BY 1""", (pid,))}
+        f"""SELECT CASE WHEN b.choice IS NOT NULL THEN b.choice WHEN b.participation = 'present_not_voting' THEN b.participation ELSE 'other' END AS k,
+                   count(*) AS v FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE b.person_id = %(pid)s {in_term} GROUP BY 1""", q)}
     # denominator: votes that have a roll call and fall inside one of the member's mandates
     available = conn.execute(
-        """SELECT count(*) AS n FROM vote v WHERE EXISTS (SELECT 1 FROM ballot b WHERE b.vote_id = v.id)
-             AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = %s AND m.valid @> v.occurred_on)""", (pid,)).fetchone()["n"]
+        f"""SELECT count(*) AS n FROM vote v WHERE EXISTS (SELECT 1 FROM ballot b WHERE b.vote_id = v.id)
+              AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = %(pid)s AND m.valid @> v.occurred_on) {in_term}""", q).fetchone()["n"]
     cast = conn.execute(
-        """SELECT count(*) AS n FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE b.person_id = %s AND b.choice IS NOT NULL
-             AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = b.person_id AND m.valid @> v.occurred_on)""", (pid,)).fetchone()["n"]
-    dev = conn.execute(f"""{MEMBER_VOTES_CTE}
+        f"""SELECT count(*) AS n FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE b.person_id = %(pid)s AND b.choice IS NOT NULL
+              AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = b.person_id AND m.valid @> v.occurred_on) {in_term}""", q).fetchone()["n"]
+    dev = conn.execute(f"""{member_votes_cte("v.term_number = %(term)s") if term else MEMBER_VOTES_CTE}
         SELECT count(*) FILTER (WHERE choice IS NOT NULL AND majority IS NOT NULL) AS comparable,
-               count(*) FILTER (WHERE choice IS NOT NULL AND majority IS NOT NULL AND choice <> majority) AS deviated FROM cmp""",
-                       {"pid": pid}).fetchone()
+               count(*) FILTER (WHERE choice IS NOT NULL AND majority IS NOT NULL AND choice <> majority) AS deviated FROM cmp""", q).fetchone()
     # "voted with the coalition": the member's choice equals the coalition members' strict majority choice on that vote
     # (vote_bloc, from the coalition derivation); counted whatever bloc the member's own faction was in
     coal = conn.execute(
-        """SELECT count(*) FILTER (WHERE m.cm IS NOT NULL) AS comparable, count(*) FILTER (WHERE m.cm IS NOT NULL AND b.choice = m.cm) AS with_c
-           FROM ballot b JOIN vote_bloc vb ON vb.vote_id = b.vote_id
-           CROSS JOIN LATERAL (SELECT CASE WHEN 2 * vb.coalition_for > s THEN 'for' WHEN 2 * vb.coalition_against > s THEN 'against'
-                                           WHEN 2 * vb.coalition_abstain > s THEN 'abstain' END AS cm
-                               FROM (SELECT vb.coalition_for + vb.coalition_against + vb.coalition_abstain AS s) x) m
-           WHERE b.person_id = %s AND b.choice IS NOT NULL""", (pid,)).fetchone()
-    bills = dict((x["role"], x["n"]) for x in conn.execute("SELECT role, count(*) AS n FROM bill_initiator WHERE person_id = %s GROUP BY 1", (pid,)))
+        f"""SELECT count(*) FILTER (WHERE m.cm IS NOT NULL) AS comparable, count(*) FILTER (WHERE m.cm IS NOT NULL AND b.choice = m.cm) AS with_c
+            FROM ballot b JOIN vote v ON v.id = b.vote_id JOIN vote_bloc vb ON vb.vote_id = b.vote_id
+            CROSS JOIN LATERAL (SELECT CASE WHEN 2 * vb.coalition_for > s THEN 'for' WHEN 2 * vb.coalition_against > s THEN 'against'
+                                            WHEN 2 * vb.coalition_abstain > s THEN 'abstain' END AS cm
+                                FROM (SELECT vb.coalition_for + vb.coalition_against + vb.coalition_abstain AS s) x) m
+            WHERE b.person_id = %(pid)s AND b.choice IS NOT NULL {in_term}""", q).fetchone()
+    bills = dict((x["role"], x["n"]) for x in conn.execute(
+        f"""SELECT i.role, count(*) AS n FROM bill_initiator i JOIN bill b ON b.id = i.bill_id
+            WHERE i.person_id = %(pid)s {"AND b.term_number = %(term)s" if term else ""} GROUP BY 1""", q))
     base = member_summary(r)
     return {
         "data": MemberDetail(
             **base.model_dump(),
+            posts=member_posts(conn, pid, term) if term else [],
             mandates=mandates,
             factions=[MembershipOut(faction=faction_ref(f["knesset_faction_id"], f["name_he"], f["term_number"]),
                                     valid_from=f["valid_from"], valid_to=f["valid_to"]) for f in factions],
@@ -521,12 +547,101 @@ def get_member(member_id: int, conn: Conn):
                               deviation_from_faction=rate(dev["deviated"], dev["comparable"]),
                               with_coalition=rate(coal["with_c"], coal["comparable"]),
                               bills_initiated=bills.get("initiator", 0), bills_joined=bills.get("joined", 0)),
+            stats_term=term,
         ),
-        "meta": Meta(filters={"id": member_id}, note=(
+        "meta": Meta(filters={"id": member_id, "term": term}, note=(
             "participation = votes cast (for/against/abstain) / roll-call votes held while the member had a mandate; "
             "it is not attendance. deviation = cast votes differing from the strict majority of the other faction members "
             f"who voted (at least {MIN_COLLEAGUES}); it is not evidence of breaking discipline.")),
     }
+
+
+# KNS_Position IDs of government posts; 59 is the feminine form of both a minister and a deputy (told apart by the title)
+_POST_KIND = {45: "prime_minister", 39: "minister", 57: "minister", 40: "deputy_minister"}
+
+
+def member_posts(conn, pid, term: int) -> list[GovernmentPost]:
+    """The member's government posts that overlap the Knesset's dates, oldest first; rows with the same title that
+    touch or overlap (the source repeats a post per government and per position code) are merged into one."""
+    rows = conn.execute(
+        """SELECT gp.government_number, gp.position_id, gp.duty_he, gp.ministry_he, lower(gp.valid) AS valid_from, upper(gp.valid) AS valid_to
+           FROM gov_position gp JOIN knesset_term kt ON kt.number = %(term)s
+           WHERE gp.person_id = %(pid)s AND gp.valid && daterange(kt.started_on, kt.ended_on)
+           ORDER BY lower(gp.valid), gp.government_number""", {"pid": pid, "term": term}).fetchall()
+    posts: list[GovernmentPost] = []
+    for r in rows:
+        duty = (r["duty_he"] or "").strip() or None
+        # the title decides first: a prime minister is also listed under the minister code with the same title
+        kind = ("prime_minister" if duty == "ראש הממשלה" else _POST_KIND.get(r["position_id"])
+                or ("deputy_minister" if r["position_id"] == 59 and (duty or "").startswith("סג") else "minister" if r["position_id"] == 59 else "other"))
+        same = next((p for p in posts if (p.duty_he, p.ministry_he) == (duty, r["ministry_he"])
+                     and (p.valid_to is None or p.valid_to >= r["valid_from"])), None)
+        if same:
+            if same.valid_to is not None and (r["valid_to"] is None or r["valid_to"] > same.valid_to):
+                same.valid_to = r["valid_to"]
+        else:
+            posts.append(GovernmentPost(government=r["government_number"], kind=kind, duty_he=duty, ministry_he=r["ministry_he"],
+                                        valid_from=r["valid_from"], valid_to=r["valid_to"]))
+    return posts
+
+
+# The votes of a Knesset a reader asks about first: final votes on a bill where the coalition and the opposition
+# majorities differed, or - held with no government (a new Knesset) - where factions were on opposite sides.
+KEY_VOTE = """coalesce(k.stage, v.stage) = 'third' AND coalesce(k.motion_type, v.motion_type) = 'adopt_bill'
+              AND (vb.contested OR (vb.vote_id IS NULL AND vf.opposed))"""
+
+
+@router.get("/members/{member_id}/key-votes", response_model=One[MemberKeyVotes])
+@with_names
+def member_key_votes(member_id: int, conn: Conn, term: Annotated[int | None, Query(description="the Knesset; default: the member's latest")] = None,
+                     limit: Annotated[int, Query(ge=1, le=30)] = 6):
+    """How the member voted in the contested final votes of a Knesset held during their mandate: counts over all of
+    them and the latest ones. Unlike /votes, a vote with no record of the member is counted and listed too, as
+    participation "no_record": on the votes that decided a law, not having voted is part of the answer. No record is
+    not an abstention and not an absence (the roll call lists only those who voted or were present). The faction is
+    the one on the vote date."""
+    pid = person_id(conn, member_id)
+    if term is None:
+        term = conn.execute("SELECT max(term_number) AS t FROM mandate WHERE person_id = %s", (pid,)).fetchone()["t"]
+    if term is None:
+        raise HTTPException(404, "the member has no mandate")
+    counts = {x["k"]: x["n"] for x in conn.execute(
+        f"""SELECT CASE WHEN b.vote_id IS NULL THEN 'no_record' WHEN b.choice IS NOT NULL THEN b.choice
+                        WHEN b.participation = 'present_not_voting' THEN b.participation ELSE 'other' END AS k, count(*) AS n
+            FROM vote v LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+            LEFT JOIN vote_bloc vb ON vb.vote_id = v.id LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+            LEFT JOIN ballot b ON b.vote_id = v.id AND b.person_id = %(pid)s
+            WHERE v.term_number = %(term)s AND {KEY_VOTE}
+              AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = %(pid)s AND m.valid @> v.occurred_on)
+            GROUP BY 1""", {"pid": pid, "term": term})}
+    rows = conn.execute(
+        f"""SELECT v.knesset_vote_id AS vid, b.choice, coalesce(b.participation, 'no_record') AS participation, o.f, o.a, o.ab,
+                   f.knesset_faction_id, f.name_he AS faction_name, f.term_number AS faction_term
+            FROM vote v LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+            LEFT JOIN vote_bloc vb ON vb.vote_id = v.id LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+            LEFT JOIN ballot b ON b.vote_id = v.id AND b.person_id = %(pid)s
+            LEFT JOIN faction f ON f.id = coalesce(b.faction_id, (SELECT fm.faction_id FROM faction_membership fm
+                                                                    WHERE fm.person_id = %(pid)s AND fm.valid @> v.occurred_on LIMIT 1))
+            LEFT JOIN LATERAL (SELECT count(*) FILTER (WHERE x.choice = 'for') f, count(*) FILTER (WHERE x.choice = 'against') a,
+                                      count(*) FILTER (WHERE x.choice = 'abstain') ab
+                               FROM ballot x WHERE x.vote_id = v.id AND x.faction_id = f.id AND x.person_id <> %(pid)s) o ON true
+            WHERE v.term_number = %(term)s AND {KEY_VOTE}
+              AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = %(pid)s AND m.valid @> v.occurred_on)
+            ORDER BY v.occurred_on DESC, v.knesset_vote_id DESC LIMIT %(limit)s""", {"pid": pid, "term": term, "limit": limit}).fetchall()
+    summaries = {s["id"]: vote_summary(s) for s in conn.execute(f"{VOTE_SELECT} WHERE v.knesset_vote_id = ANY(%s)", ([r["vid"] for r in rows],))}
+    data = []
+    for r in rows:
+        cast = (r["f"] or 0) + (r["a"] or 0) + (r["ab"] or 0)
+        maj = None if cast < MIN_COLLEAGUES else majority_of(r["f"], r["a"], r["ab"])
+        data.append(MemberVote(
+            vote=summaries[r["vid"]], choice=r["choice"], participation=r["participation"],
+            faction=faction_ref(r["knesset_faction_id"], r["faction_name"], r["faction_term"]),
+            faction_majority="none" if maj is None else maj,
+            deviates=None if r["choice"] is None or maj in (None, "mixed", "none") else r["choice"] != maj))
+    return {"data": MemberKeyVotes(term=term, total=sum(counts.values()), counts=counts, votes=data),
+            "meta": Meta(filters={"id": member_id, "term": term}, note=(
+                "Final votes on a bill where the coalition and opposition majorities differed (with no government on the vote date: where "
+                "factions were on opposite sides), held during the member's mandate. 'no_record': the roll call has no record of the member."))}
 
 
 @router.get("/members/{member_id}/votes", response_model=Page[MemberVote])
@@ -534,9 +649,12 @@ def get_member(member_id: int, conn: Conn):
 def member_votes(member_id: int, conn: Conn, date_from: dt.date | None = None, date_to: dt.date | None = None,
                  stage: Annotated[list[Stage] | None, Query()] = None, motion_type: Annotated[list[MotionType] | None, Query()] = None,
                  deviated: bool = False, topic: Annotated[str | None, Query(description="topic slug of a bill the vote is about")] = None,
+                 term: Annotated[int | None, Query(description="votes of this Knesset only")] = None,
                  limit: Annotated[int, Query(ge=1, le=100)] = 50, cursor: str | None = None):
     pid = person_id(conn, member_id)
     where, params = ["true"], {"pid": pid, "limit": limit + 1}   # vote filters, applied inside the CTE
+    if term:
+        where.append("v.term_number = %(term)s"); params["term"] = term
     if topic:
         where.append("""EXISTS (SELECT 1 FROM vote_subject s JOIN bill_topic bt ON bt.bill_id = s.bill_id JOIN topic t ON t.id = bt.topic_id
                                 WHERE s.vote_id = v.id AND t.slug = %(topic)s AND bt.review_state <> 'rejected')"""); params["topic"] = topic
@@ -569,7 +687,7 @@ def member_votes(member_id: int, conn: Conn, date_from: dt.date | None = None, d
         deviates=None if r["choice"] is None or r["majority"] is None else r["choice"] != r["majority"],
         speeches=speeches.get(r["vid"]),
     ) for r in rows]
-    return {"data": data, "meta": Meta(filters={"id": member_id, "deviated": deviated, "stage": stage, "motion_type": motion_type, "topic": topic}),
+    return {"data": data, "meta": Meta(filters={"id": member_id, "deviated": deviated, "stage": stage, "motion_type": motion_type, "topic": topic, "term": term}),
             "next_cursor": encode_cursor(rows[-1]["occurred_on"], rows[-1]["vid"]) if more else None}
 
 

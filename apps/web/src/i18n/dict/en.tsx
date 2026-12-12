@@ -73,7 +73,7 @@ export const en: Dict = {
   choiceShort: { for: "for", against: "against", abstain: "abst." },
   participation: {
     cast: "voted", present_not_voting: "present, did not vote", participated_choice_unavailable: "voted, choice unknown",
-    absent_reported: "reported absent", declared_nonparticipation: "declared non-participation", unknown: "unknown code",
+    absent_reported: "reported absent", declared_nonparticipation: "declared non-participation", unknown: "unknown code", no_record: "no record",
   },
   majority: { for: "majority for", against: "majority against", abstain: "majority abstained", mixed: "no majority", none: "did not vote" } as Record<Majority, string>,
   origin: { private: "Private member's", government: "Government", committee: "Committee" },
@@ -249,9 +249,16 @@ export const en: Dict = {
     photoCredit: "Photo: Knesset website",
     withCoalition: "Voted with the coalition", withCoalitionUnit: "votes where the coalition had a majority",
     compareLink: "Compare with another member →", topicFilter: "Topic",
-    summary: (p) => <>Voted in <strong>{p.part}</strong> of roll-call votes held during their mandate ({p.cast} of {p.avail}).
-      {" "}Voted differently from their party&apos;s majority <strong>{p.dev} {s(p.dev, "time", "times")}</strong> out of {p.comparable} comparable votes.
-      {p.initiated > 0 && <> Sponsored {p.initiated} {s(p.initiated, "bill", "bills")} that reached a plenum vote.</>}</>,
+    part: (p) => <>{p.term ? `The ${ord(p.term)} Knesset` : "All Knessets"}: voted in <strong>{p.cast} of {p.avail}</strong> roll-call votes ({p.pct}).</>,
+    factionIn: (term) => `Party in the ${ord(term)} Knesset:`,
+    posts: "In government during this Knesset:",
+    postKind: { prime_minister: "Prime Minister", minister: "minister", deputy_minister: "deputy minister", other: "government post" },
+    keyTitle: "Contested laws",
+    keyLead: (term) => `Final votes of the ${ord(term)} Knesset in which the coalition and the opposition voted differently (before a government was formed: the factions).`,
+    keyOf: (n) => `Such votes during the mandate: ${n}.`,
+    keyLatest: "The latest:",
+    keyNote: "“No record”: the member is not in the roll call of that vote. It is not an abstention and not a recorded absence.",
+    keyAll: "All final votes ↓",
     participation: "Roll-call participation", participationUnit: "votes during the mandate",
     deviation: "Voted differently from party majority", deviationUnit: "comparable votes",
     bills: "Bills that reached a vote", billsDetail: (n) => `as sponsor; joined ${n} more`,

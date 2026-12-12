@@ -3,10 +3,22 @@
 .photo img { width: 120px; height: 150px; object-fit: cover; border-radius: 10px; background: var(--note-bg); border: 1px solid var(--border); }
 .who { display: grid; gap: 6px; min-width: 0; }
 .name { font-size: 1.75rem; line-height: 1.2; }
-.summary { margin-top: 6px; max-width: 44em; color: var(--ink-2); }
+.summary { max-width: 44em; color: var(--ink-2); }
+.terms { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; }
+
+/* the member on the contested laws: the choice first, as on a ballot paper, then which law */
+.keyCounts { margin: 8px 0; }
+.key { list-style: none; padding: 0; margin: 6px 0 10px; }
+.key li { display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: 4px 12px; padding: 8px 0; align-items: baseline; }
+.key li + li { border-top: 1px solid var(--hairline); }
+.keyChoice { font-weight: 600; }
+.keyChoice[data-none] { font-weight: 400; }
+.keyChoice > span { white-space: normal; }
+.keyVote { display: grid; gap: 2px; min-width: 0; }
 @media (max-width: 560px) {
   .head { gap: 14px; }
   .photo img { width: 84px; height: 105px; }
   .photo figcaption { display: none; }
   .name { font-size: 1.4rem; }
+  .key li { grid-template-columns: minmax(0, 1fr); }
 }

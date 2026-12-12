@@ -78,7 +78,7 @@ export const ru = {
   choiceShort: { for: "за", against: "против", abstain: "возд." },
   participation: {
     cast: "проголосовал", present_not_voting: "присутствовал, не голосовал", participated_choice_unavailable: "голосовал, выбор неизвестен",
-    absent_reported: "отмечен как отсутствующий", declared_nonparticipation: "заявил о неучастии", unknown: "неизвестный код",
+    absent_reported: "отмечен как отсутствующий", declared_nonparticipation: "заявил о неучастии", unknown: "неизвестный код", no_record: "нет записи",
   } as Record<string, string>,
   majority: { for: "большинство за", against: "большинство против", abstain: "большинство воздержалось", mixed: "нет большинства", none: "не голосовали" } as Record<Majority, string>,
   origin: { private: "частный", government: "правительственный", committee: "комиссии" } as Record<string, string>,
@@ -254,10 +254,17 @@ export const ru = {
     photoCredit: "Фото: сайт Кнессета",
     withCoalition: "Голосовал вместе с коалицией", withCoalitionUnit: "голосований, где у коалиции было большинство",
     compareLink: "Сравнить с другим депутатом →", topicFilter: "Тема",
-    summary: (p: { part: string; cast: string; avail: string; dev: number; comparable: string; initiated: number }) =>
-      <>Участвовал в <strong>{p.part}</strong> поимённых голосований за время мандата ({p.cast} из {p.avail}).
-        {" "}Голосовал не так, как большинство своей фракции, <strong>{p.dev} {plural(p.dev, "раз", "раза", "раз")}</strong> из {p.comparable} сравнимых голосов.
-        {p.initiated > 0 && <> Инициатор {p.initiated} {plural(p.initiated, "законопроекта", "законопроектов", "законопроектов")}, дошедших до голосования.</>}</>,
+    part: (p: { term: number | null; cast: string; avail: string; pct: string }) =>
+      <>{p.term ? `Кнессет ${p.term}-го созыва` : "За все созывы"}: участие в <strong>{p.cast} из {p.avail}</strong> поимённых голосований ({p.pct}).</>,
+    factionIn: (term: number) => `Фракция в ${term}-м созыве:`,
+    posts: "В правительстве в этом созыве:",
+    postKind: { prime_minister: "премьер-министр", minister: "министр", deputy_minister: "заместитель министра", other: "пост в правительстве" } as Record<string, string>,
+    keyTitle: "Спорные законы",
+    keyLead: (term: number) => `Окончательные голосования Кнессета ${term}-го созыва, в которых коалиция и оппозиция голосовали по-разному (до формирования правительства — фракции).`,
+    keyOf: (n: number) => `Таких голосований за время мандата: ${n}.`,
+    keyLatest: "Последние:",
+    keyNote: "«Нет записи» — депутата нет в поимённом списке голосования. Это не воздержание и не отметка об отсутствии.",
+    keyAll: "Все окончательные голосования ↓",
     participation: "Участие в поимённых голосованиях", participationUnit: "голосований в период мандата",
     deviation: "Голосовал не так, как большинство фракции", deviationUnit: "сравнимых голосов",
     bills: "Законопроекты, дошедшие до голосования", billsDetail: (n: number) => `как инициатор; ещё ${n} — присоединился`,

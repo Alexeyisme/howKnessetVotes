@@ -68,7 +68,7 @@ layout. `scripts/deploy.sh` waits for green CI and ends with `scripts/smoke.sh`.
 | # | Item | Size |
 |---|---|---|
 | R1 | A Knesset switcher in the header, kept in the URL and carried through the navigation ("All Knessets" included, with term dates) | M |
-| R2 | MK page per Knesset: participation, votes against the party, votes with the coalition, vote list and sponsored bills for the chosen Knesset, plus "entire career"; government posts from `gov_position` (a minister's low participation needs the context) | M |
+| R2 ✅ | MK page per Knesset — *done 2026-12-12*: the page opens on the member's latest Knesset (`?term=N`, `term=all` for the whole career); participation, votes against the party, votes with the coalition, the vote list and the count of sponsored bills are for the chosen Knesset; government posts from `gov_position` held during it are listed (official Hebrew title, a translated kind: prime minister / minister / deputy minister); a "Contested laws" block counts the member on every contested final vote of that Knesset held during the mandate, no record kept apart from abstention, and lists the latest (`/members/{id}/key-votes`). **Left:** the list of sponsored bills per Knesset; translations of post titles | M |
 | R3 | `/compare`: choose the Knesset first, then the factions or members | S |
 | R4 | `/votes`: Knesset, date range and text filters with a result count (the API has `date_from`, `date_to`, `q`) | S |
 

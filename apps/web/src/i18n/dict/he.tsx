@@ -69,7 +69,7 @@ export const he: Dict = {
   choiceShort: { for: "בעד", against: "נגד", abstain: "נמנע" },
   participation: {
     cast: "הצביע", present_not_voting: "נוכח, לא הצביע", participated_choice_unavailable: "הצביע, הבחירה לא ידועה",
-    absent_reported: "דווח כנעדר", declared_nonparticipation: "הודיע על אי-השתתפות", unknown: "קוד לא ידוע",
+    absent_reported: "דווח כנעדר", declared_nonparticipation: "הודיע על אי-השתתפות", unknown: "קוד לא ידוע", no_record: "אין רישום",
   },
   majority: { for: "רוב בעד", against: "רוב נגד", abstain: "רוב נמנעים", mixed: "אין רוב", none: "לא הצביעו" } as Record<Majority, string>,
   origin: { private: "פרטית", government: "ממשלתית", committee: "של ועדה" },
@@ -245,9 +245,16 @@ export const he: Dict = {
     photoCredit: "צילום: אתר הכנסת",
     withCoalition: "הצביע עם הקואליציה", withCoalitionUnit: "הצבעות שבהן לקואליציה היה רוב",
     compareLink: "השוואה לחבר כנסת אחר ←", topicFilter: "נושא",
-    summary: (p) => <>השתתפות ב-<strong>{p.part}</strong> מההצבעות השמיות בתקופת הכהונה ({p.cast} מתוך {p.avail}).
-      {" "}הצבעה שונה מרוב הסיעה: <strong>{p.dev}</strong> פעמים מתוך {p.comparable} הצבעות שניתן להשוות.
-      {p.initiated > 0 && <> יזם {p.initiated} הצעות חוק שהגיעו להצבעה במליאה.</>}</>,
+    part: (p) => <>{p.term ? kn(p.term) : "כל הכנסות"}: השתתפות ב-<strong>{p.cast} מתוך {p.avail}</strong> הצבעות שמיות ({p.pct}).</>,
+    factionIn: (term) => `סיעה ב${kn(term)}:`,
+    posts: "בממשלה בתקופת כנסת זו:",
+    postKind: { prime_minister: "ראש הממשלה", minister: "שר", deputy_minister: "סגן שר", other: "תפקיד בממשלה" },
+    keyTitle: "חוקים שבמחלוקת",
+    keyLead: (term) => `הצבעות סופיות ב${kn(term)} שבהן הקואליציה והאופוזיציה הצביעו אחרת (לפני הקמת ממשלה — הסיעות).`,
+    keyOf: (n) => `הצבעות כאלה בתקופת הכהונה: ${n}.`,
+    keyLatest: "האחרונות:",
+    keyNote: "״אין רישום״ — חבר הכנסת אינו מופיע ברשימה השמית של ההצבעה. זו אינה הימנעות ואינה רישום היעדרות.",
+    keyAll: "כל ההצבעות הסופיות ↓",
     participation: "השתתפות בהצבעות שמיות", participationUnit: "הצבעות בתקופת הכהונה",
     deviation: "הצבעה שונה מרוב הסיעה", deviationUnit: "הצבעות שניתן להשוות",
     bills: "הצעות חוק שהגיעו להצבעה", billsDetail: (n) => `כיוזם; הצטרף לעוד ${n}`,

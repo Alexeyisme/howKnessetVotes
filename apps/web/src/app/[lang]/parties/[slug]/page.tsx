@@ -21,7 +21,8 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/parties/[s
 
 // R1: the party is the hub a voter thinks in. The page answers "where do they stand now" first — the current list,
 // coalition or opposition, how its majority voted (the same views as /votes, opening on the contested laws), who is
-// in it — and keeps the Knesset-by-Knesset history behind a fold. The votes can be read Knesset by Knesset (?term=);
+// in it — and keeps the Knesset-by-Knesset history behind a fold. On a phone the first contested vote is on the first
+// screen: one line about the list, short cards, the numbers after the members. The votes can be read Knesset by Knesset (?term=);
 // while a new Knesset has held no final vote, they open on the party's list in the previous one, and say so.
 export default async function PartyPage({ params, searchParams }: PageProps<"/[lang]/parties/[slug]">) {
   const { slug } = await params;
@@ -56,20 +57,12 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
         {t.locale !== "he" && <p className="muted he" lang="he" dir="rtl" style={{ textAlign: "start" }}>{p.name_he}</p>}
         {latest && (
           <p style={{ marginTop: 6 }}>
-            {d.current(latest.term)}: <Link href={`/factions/${latest.id}`}><FactionName f={latest} full /></Link>
+            {d.current(latest.term)}: <Link href={`/factions/${latest.id}`}><FactionName f={latest} /></Link>
             {latest.parties.length > 1 && <span className="small muted"> · {latest.parties.map((x) => t.party(x)).join(" + ")}</span>}
-            <span className="small muted"> · {t.period(latest.valid.valid_from, latest.valid.valid_to)}</span>
+            {membersNow.length > 0 && <span className="small muted num"> · {d.members}: {membersNow.length}</span>}
           </p>
         )}
       </header>
-
-      {faction && (
-        <Stats>
-          <Stat label={d.members} value={t.num(membersNow.length)} detail={t.d.faction.members(faction.members_ever)} />
-          <RateStat label={t.d.faction.cohesion} rate={faction.stats.cohesion} unit={t.d.faction.cohesionUnit} />
-          <Stat label={t.d.faction.votesWithMembers} value={t.num(faction.stats.votes_with_members)} />
-        </Stats>
-      )}
 
       {latest && (
         <section>
@@ -87,7 +80,7 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
             </p>
           )}
           {!asked && shown.id !== latest.id && <p className="note small">{d.earlierTerm(latest.term, shown.term)}</p>}
-          <VoteFeed base={`/parties/${slug}`} sp={sp} faction={{ id: shown.id, name: t.faction(shown) }} defaultView="contested" fallback="final"
+          <VoteFeed base={`/parties/${slug}`} sp={sp} faction={{ id: shown.id, name: t.faction(shown) }} defaultView="contested" fallback="final" compact
                     keep={shown.id !== latest.id ? { term: String(shown.term) } : {}} />
           <p className="small" style={{ marginTop: 8 }}>
             <Link href={`/factions/${shown.id}?split=1`}>{t.d.faction.tabSplit} →</Link> · <Link href={`/factions/${shown.id}`}>{d.allVotes}</Link>
@@ -102,6 +95,14 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
             {membersNow.map((m) => <MemberChip key={m.id} m={m} />)}
           </MemberGrid>
         </section>
+      )}
+
+      {faction && (
+        <Stats>
+          <Stat label={d.members} value={t.num(membersNow.length)} detail={<>{t.d.faction.members(faction.members_ever)} · {t.period(latest.valid.valid_from, latest.valid.valid_to)}</>} />
+          <RateStat label={t.d.faction.cohesion} rate={faction.stats.cohesion} unit={t.d.faction.cohesionUnit} />
+          <Stat label={t.d.faction.votesWithMembers} value={t.num(faction.stats.votes_with_members)} />
+        </Stats>
       )}
 
       <details className="card">
