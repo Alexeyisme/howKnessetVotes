@@ -1,4 +1,4 @@
-# Roadmap (updated 2026-11-22)
+# Roadmap (updated 2026-12-12)
 
 ## Where we are
 
@@ -8,7 +8,7 @@
 |---|---|
 | Data | 37,045 plenum votes (2003-10-20 … 2026-07-28), 2.02M ballots, 491 MKs who voted, 175 factions (16th–25th Knessets). Faction at the vote date for 99.999% of ballots. Official totals cross-checked up to 2021-07 (exact in 96.5%). 37 governments with coalition/opposition per faction (derived from official government posts); 31 parties linked across Knessets. |
 | Updates | Server timers: daily, every 2 h on plenum days, and a quick check every 10 minutes during sittings. Since the Knesset's geo-block (2026-10-05) they go through a $4 proxy server in Israel ([knesset-proxy.md](knesset-proxy.md)). Nightly DB dump on the server. |
-| Web | Russian, English and Hebrew sites (`/ru`, `/en`, `/he`, RTL for Hebrew) and an Arabic beta (`/ar`); home page for first-time visitors; MK pages with photo and a one-line summary; filterable roll call. Search in all four languages. Parties across Knessets; coalition/opposition labels; "Contested" votes. |
+| Web | Russian, English and Hebrew sites (`/ru`, `/en`, `/he`, RTL for Hebrew) and an Arabic beta (`/ar`); home page for first-time visitors; MK pages per Knesset with photo, government posts and contested laws; filterable roll call. Search in all four languages, by title words in any order and by popular law names. Parties across Knessets; coalition/opposition labels; "Contested" votes. A page for a new Knesset before its government. Atom feeds per language and a Telegram digest (channels not created yet). |
 | API | `/api/v1`, documented at `/docs`; `?lang=` display fields, names in four languages on every response; `/parties`, `/governments`, coalition blocs per vote, `?contested=`. |
 | Gaps | The Arabic version is a beta until a native speaker reviews it (L10). Bill titles and official summaries are machine-translated (L6, L7 step 1); the plenum debate and the reservations (L7 steps 2–3) cover the laws whose final vote split the coalition and the opposition (413 debates, 327 reservation sets); descriptions from explanatory notes cover 92 of the 120 such laws without an official summary, other bills only from now on. The 26th Knesset opens on 2026-11-10 and its new factions need curated names (O7). |
 
@@ -76,13 +76,34 @@ layout. `scripts/deploy.sh` waits for green CI and ends with `scripts/smoke.sh`.
 
 | # | Item | Size |
 |---|---|---|
-| R5 | Vote page: factions and members with no record are listed (the 2023 reasonableness law reads "64 for, 0 against" with no sign that the opposition walked out); seats per faction as the denominator. No record stays separate from abstention | S |
+| R5 | Vote page: factions and members with no record are listed (the 2023 reasonableness law reads "64 for, 0 against" with no sign that the opposition walked out); seats per faction as the denominator. No record stays separate from abstention. *Factions done 2026-11-26*: the page names the factions that sat that day and have no record (`factions_without_records`), and a card says "members of 5 of 11 factions voted". **Left:** members with no record, seats as the denominator | S |
 | R6 | Topic page: a table of parties × the topic's contested laws (for / against / split / no record), each cell a link to the vote | M |
 | R7 | Law names: one fixed translation for the most common laws. 151 law names cover 59% of the voted bills, and each is translated per title today (the Penal Law has 14 English and 21 Russian wordings; one Criminal Procedure title says "civil"). Glossary + enforced check + retranslation, 20 laws first | M |
-| R8 ✅ | Search — *done 2026-11-27*: popular names of well-known laws ("reasonableness", "draft law", "nation-state"), which their official titles do not contain, from `names/curated/popular_laws.toml` (11 laws, each with a source for the name); votes that are not on a bill are found by their own title; words match in any order, and when no title has them all the result is marked as having some of them; every result reachable (`section`, `offset`); an empty result says what to try. Of 227 distinct queries Israeli visitors typed in Oct–Nov 2026, 45 found nothing before and 9 after | S |
+| R8 ✅ | Search — *done 2026-12-12*: popular names of well-known laws ("reasonableness", "draft law", "nation-state"), which their official titles do not contain, from `names/curated/popular_laws.toml` (11 laws, each with a source for the name); votes that are not on a bill are found by their own title; words match in any order, and when no title has them all the result is marked as having some of them; every result reachable (`section`, `offset`); an empty result says what to try. Of 227 distinct queries Israeli visitors typed in Oct–Nov 2026, 45 found nothing before and 9 after | S |
 | R9 | `/match`: questions on which parties of one bloc differed. All 12 are coalition-against-opposition laws that passed, so a result is six parties tied for first place | M |
-| R10 | Translated title first on non-Hebrew pages, the Hebrew original second (today the Hebrew is the large one); share images in the page's language; a page description per vote for link previews | S |
+| R10 | Translated title first on non-Hebrew pages, the Hebrew original second (today the Hebrew is the large one); share images in the page's language; a page description per vote for link previews. *Titles and share images done 2026-11-26* (cards, vote and bill pages, lists, search, topics, quiz). **Left:** a page description per vote | S |
 | R11 | One chosen MK highlighted on every vote page ("no record" explicit); CSV export of filtered lists | M |
+
+### Navigation and UX (2026-11-26 … 2026-12-12)
+
+Umami, 9 Oct – 26 Nov: 79% of visitors from Israel are on a phone and 59% of visits end on the first page. Before
+the plan, readability fixes on the vote cards and pages (2026-11-26): a Speaker's election held as several votes has
+no "adopted" per vote; the question put to the vote is translated (a closed list of 53 wordings,
+`i18n/content/votePhrases.ts`); a new Knesset's cards name the factions on each side; a vote not on a bill links
+the bill its title names (`mentioned_bills`); the State Attorney, the Prosecutor General and the Attorney General
+each have one fixed name in the translations. Then five stages, all live:
+
+| # | Stage | What was built |
+|---|---|---|
+| 1 ✅ | The first screen on a phone (2026-11-26) | Vote page: a long title folds to four lines so the outcome is on the first screen; the outcome box names the factions for and against; then where to go next (the bill's votes, the day's votes `/votes?on=`, the quiz, a share button). Home: the ways into the sections under the search, three cards per list on a phone (eleven screens became four). Header: four sections fit the row, the rest under "more" |
+| 2 ✅ | "Now in the Knesset" (2026-11-27) | `/votes` opens on a new Knesset while it has no government: factions by votes (for, against, abstained, split, did not vote, no record), the votes by day with runs of look-alike votes as one entry, and a note when the factions fell into the same two groups in every well-attended vote (no group is called a coalition). The feed keeps three filters in the row, the rest under "More filters" |
+| 3 ✅ | Search (2026-12-12) | R8 |
+| 4 ✅ | MK and party pages (2026-12-12) | R2; the party page has its header on one line and its votes on the first screen, statistics under the members |
+| 5 ✅ | Follow (2026-12-12) | U10: Atom feeds and the Telegram digest |
+
+**Left:** creating the Telegram channels and installing `hkv-digest.timer` (docs/deploy.md); Umami events, so the
+effect of these stages can be measured beyond page views; a check on a real phone; a native review of the new
+Arabic strings (L10).
 
 ## Track 2 — Hebrew, English, Russian and Arabic
 
