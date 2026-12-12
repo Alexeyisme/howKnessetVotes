@@ -32,6 +32,7 @@ done <<PAGES
 /en/match 200
 /en/search?q=tax 200
 /en/about/methodology 200
+/ru/feed.xml 200
 /en/no-such-page 404
 /api/v1/votes?limit=1 200
 /docs 200

@@ -1,0 +1,10 @@
+[Unit]
+Description=hkv: the day's digest to Telegram, every morning after the daily update (roadmap U10)
+
+[Timer]
+# 05:30 is the full update; by 08:15 the night's votes, their titles' translations and the page cache have settled
+OnCalendar=*-*-* 08:15
+Persistent=true
+
+[Install]
+WantedBy=timers.target

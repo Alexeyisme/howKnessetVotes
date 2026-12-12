@@ -90,10 +90,25 @@ container keeps the old one.
 | `hkv-backup.timer` | daily 04:30 | `pg_dump -Fc` to `/srv/hkv/backups`, keeping the last 14 (Hetzner server backups copy them off the server daily, 7 kept) |
 | `hkv-disk.timer` | every 6 h (00:10, 06:10, ...) | [scripts/disk-check.sh](../scripts/disk-check.sh): fails above 80% of the disk, so the alert below sends the usage and `docker system df` to Telegram. Repeats every 6 h until space is freed |
 | `hkv-newterm.timer` | hourly at :40 | [scripts/newterm-check.sh](../scripts/newterm-check.sh): a Telegram message (via [scripts/notify.sh](../scripts/notify.sh)) when the newest Knesset reaches a new stage in `hkv newterm --state` — its MKs and factions published, a government of its own sworn in — with the report of what is left by hand ([new-term.md](new-term.md)). Silent otherwise; the last stage is kept in `/srv/hkv/state/newterm`. Disable it once the new Knesset is complete |
+| `hkv-digest.timer` | daily 08:15 | [scripts/digest-post.sh](../scripts/digest-post.sh): posts the last finished sitting day (laws passed and rejected in their final reading, no-confidence motions) to the public Telegram channels, one per language. The text comes from the site (`/<lang>/digest.txt`), so it uses the site's words and translations. A day is posted once (`state/digest-<lang>`). Does nothing until a channel is configured — see "Telegram channels" below |
 
 **Knesset geo-block (from 2026-10-05):** the Knesset redirects requests from outside Israel to `www.knesset.gov.il/maintenance-page-geo`. The client reports it as `SourceBlocked`: the full update fails and alerts, the quick check logs a warning and exits. `HKV_KNESSET_PROXY=http://host:port` in `/srv/hkv/.env` sends requests to knesset.gov.il (only) through an HTTP proxy in Israel; empty = direct. It points at `hkv-il-tunnel.service`, an SSH tunnel to a small proxy server in Israel; setup, checks and troubleshooting: [knesset-proxy.md](knesset-proxy.md). Check access from the server: `curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://www.knesset.gov.il/`.
 
-Installing or changing units (as root): `cp /srv/hkv/infra/systemd/hkv-* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now hkv-update.timer hkv-update-quick.timer hkv-backup.timer hkv-disk.timer hkv-newterm.timer hkv-il-tunnel.service`.
+Installing or changing units (as root): `cp /srv/hkv/infra/systemd/hkv-* /etc/systemd/system/ && systemctl daemon-reload && systemctl enable --now hkv-update.timer hkv-update-quick.timer hkv-backup.timer hkv-disk.timer hkv-newterm.timer hkv-digest.timer hkv-il-tunnel.service`.
+
+**Telegram channels (roadmap U10, "follow").** The site can post each sitting day to a public channel per language and
+link that channel from its pages. Nothing is posted and no link is shown until a channel is configured:
+
+1. Create a public channel in Telegram (one per language you want: ru, he, en, ar) and add the alerts bot
+   (@knessetvotes_bot) to it as an administrator with the right to post messages.
+2. In `/srv/hkv/.env` add `TELEGRAM_CHANNEL_RU=@channel_name` (and `_HE`, `_EN`, `_AR`). The same value is the posting
+   target of `scripts/digest-post.sh` and the "Telegram channel" link on the site.
+3. `scripts/prod.sh up -d web web-2` so the pages pick up the link, and enable `hkv-digest.timer` (command above).
+4. Check before the first post: `scripts/digest-post.sh --dry-run` prints the message of every language and sends
+   nothing. The first real run posts the latest finished sitting day.
+
+The feed needs none of this: `https://knessetvotes.org/<lang>/feed.xml` (Atom, one entry per sitting day) is linked from
+every page's footer and `<head>`.
 
 **Disk space.** On 2026-11-01 the 75 GB disk filled up in three weeks and Postgres stopped (the update failed, uncached pages
 and the API answered errors). What grows, and what keeps it in check: container logs are rotated and compressed

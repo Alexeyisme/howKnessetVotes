@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { Follow } from "@/components/Follow";
 import Link from "@/components/Link";
 import { NewTermNotice } from "@/components/NewTermNotice";
 import { SearchBox } from "@/components/SearchBox";
@@ -92,6 +93,8 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
           <Link href="/votes?view=contested">{t.d.votes.filters.contested} →</Link> · <Link href="/votes?view=final">{d.finalAll}</Link>
         </p>
       </section>
+
+      <Follow />
 
       <section>
         <h2 className="section-title">{d.topicsTitle}</h2>

@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { BallotTable, type BallotRow } from "@/components/BallotTable";
 import { Clamp } from "@/components/Clamp";
+import { Follow } from "@/components/Follow";
 import { ShareButton } from "@/components/ShareButton";
 import { Sides } from "@/components/Sides";
 import { Summary, Title, titleText } from "@/components/Title";
@@ -356,6 +357,8 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
         </p>
       </details>
 
+      {/* the visitor came for this one vote: a way to hear about the next ones */}
+      <Follow />
     </article>
   );
 }

@@ -343,6 +343,18 @@ export const en: Dict = {
     lastVote: (d) => ` · latest vote ${d}`,
     allBills: "All bills in this topic →",
   },
+  follow: {
+    title: "Follow the votes",
+    lead: "Each sitting day in a few lines: which laws passed and which did not.",
+    telegram: "Telegram channel", rss: "RSS feed",
+    dayTitle: (date) => `Knesset, ${date}`,
+    summary: (passed, rejected) => `Laws passed: ${passed}${rejected ? ` · not passed: ${rejected}` : ""}`,
+    motions: "No-confidence motions",
+    more: (n) => `…and ${n} more`,
+    allVotes: "All votes of the day →",
+    feedTitle: "How the Knesset Votes: the day's results",
+    feedSubtitle: "Laws the Knesset plenum passed or rejected in their final reading, by sitting day.",
+  },
   search: {
     title: "Search", ph: "Name, party, topic, bill title or number",
     how: "How to search",

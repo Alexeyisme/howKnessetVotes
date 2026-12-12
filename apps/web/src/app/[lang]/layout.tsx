@@ -30,6 +30,8 @@ export async function generateMetadata(): Promise<Metadata> {
     alternates: {
       canonical: localize(t.locale, path),
       languages: { ...Object.fromEntries(LOCALES.map((l) => [l, localize(l, path)])), "x-default": path },
+      // the day's digest as a feed (roadmap U10), for feed readers that look for it in the page
+      types: { "application/atom+xml": [{ url: localize(t.locale, "/feed.xml"), title: t.d.follow.feedTitle }] },
     },
   };
 }
@@ -73,7 +75,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
             {/* /docs is the API's (FastAPI) page, served by Caddy, not a route of this app */}
             {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
             <a href="/docs">{d.footer.api}</a> ·{" "}
-            <a href="https://github.com/Alexeyisme/howKnessetVotes" target="_blank" rel="noopener">{d.footer.source}</a>
+            <a href="https://github.com/Alexeyisme/howKnessetVotes" target="_blank" rel="noopener">{d.footer.source}</a> ·{" "}
+            {/* a feed, not a page: no client navigation */}
+            <a href={t.href("/feed.xml")}>{d.follow.rss}</a>
           </p>
           <p style={{ marginTop: 6 }}>
             <ReportLink locale={t.locale} label={d.footer.report} />

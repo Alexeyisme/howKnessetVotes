@@ -19,6 +19,12 @@ x-web: &web
     HKV_API_URL: http://api:8000
     TURNSTILE_SITE_KEY: ${TURNSTILE_SITE_KEY:-}       # read at request time by the /suggest page
     UMAMI_WEBSITE_ID: ${UMAMI_WEBSITE_ID:-}           # page-view counting (umami below); off when empty
+    # public Telegram channels with the day's digest, per language (@name; scripts/digest-post.sh posts there): the
+    # pages link the channel of their language; empty = no link, only the feed
+    TELEGRAM_CHANNEL_RU: ${TELEGRAM_CHANNEL_RU:-}
+    TELEGRAM_CHANNEL_HE: ${TELEGRAM_CHANNEL_HE:-}
+    TELEGRAM_CHANNEL_EN: ${TELEGRAM_CHANNEL_EN:-}
+    TELEGRAM_CHANNEL_AR: ${TELEGRAM_CHANNEL_AR:-}
   depends_on:
     api: { condition: service_healthy }
 

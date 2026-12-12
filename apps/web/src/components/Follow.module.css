@@ -1,0 +1,4 @@
+.follow { display: grid; gap: 10px; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.channel { display: inline-block; padding: 8px 16px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent); color: #fff; font-weight: 600; }
+.channel:hover { text-decoration: none; filter: brightness(1.08); }
