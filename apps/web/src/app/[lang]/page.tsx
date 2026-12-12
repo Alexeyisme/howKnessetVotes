@@ -4,7 +4,8 @@ import Link from "@/components/Link";
 import { NewTermNotice } from "@/components/NewTermNotice";
 import { SearchBox } from "@/components/SearchBox";
 import { VoteCard, VoteCards } from "@/components/VoteCard";
-import { getStatus, listTopics, listVotes, type VoteSummary } from "@/lib/api";
+import { getStatus, listTopics, listVotes, termGovernment, type VoteSummary } from "@/lib/api";
+import { swornNote } from "@/lib/sworn";
 import { repeatsKind } from "@/lib/voteKinds";
 import { getT } from "@/i18n/server";
 import styles from "./home.module.css";
@@ -39,6 +40,8 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
     if (v.blocs || v.term !== opposed.data[0].term) break;
     split.push(v);
   }
+  // its government may already be sworn in, with no vote held since
+  const gov = split.length > 0 ? await termGovernment(split[0].term) : null;
   // between Knessets there are no contested votes yet: fall back to the latest final votes
   const feed = contested.data.length > 0 ? contested : await listVotes({ stage: "third", motion_type: "adopt_bill", limit: "5" });
   const top = [...topics.data].sort((a, b) => b.bills - a.bills).slice(0, 10);
@@ -76,7 +79,7 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
       {split.length > 0 && (
         <section>
           <h2 className="section-title">{d.splitTitle(split[0].term)}</h2>
-          <p className="small muted" style={{ marginBottom: 8 }}>{d.splitLead}</p>
+          <p className="small muted" style={{ marginBottom: 8 }}>{d.splitLead(swornNote(gov, t))}</p>
           <VoteCards short>
             {split.map((v, i) => <VoteCard key={v.id} vote={v} brief={repeatsKind(split, i)} compact />)}
           </VoteCards>

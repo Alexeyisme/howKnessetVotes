@@ -1,5 +1,7 @@
 import type { Majority, MotionType, Stage } from "@/lib/api";
-import type { Dict } from "./ru";
+import type { Dict, Sworn } from "./ru";
+
+const sworn = (g: Sworn) => `The ${ord(g.number)} government${g.pm ? ` (prime minister: ${g.pm})` : ""} was sworn in on ${g.date}.`;
 
 const s = (n: number, one: string, many: string) => (n === 1 ? one : many);
 const ord = (n: number) => {
@@ -126,7 +128,9 @@ export const en: Dict = {
     finalAll: "All votes →",
     contestedTitle: "Laws the coalition and opposition fought over",
     splitTitle: (term) => `The ${ord(term)} Knesset: where the factions split`,
-    splitLead: "There is no government yet, so there is no coalition or opposition either. These are the votes where some factions voted for and others against.",
+    splitLead: (g: Sworn | null) => g
+      ? `${sworn(g)} The votes below were held before that, when there was no coalition or opposition yet: in them some factions voted for and others against.`
+      : "There is no government yet, so there is no coalition or opposition either. These are the votes where some factions voted for and others against.",
     latestVote: (d) => `Latest vote ${d}`,
     browse: "Browse",
     tiles: [
@@ -145,7 +149,9 @@ export const en: Dict = {
     moreFilters: "More filters",
     now: {
       all: (term) => `All votes of the ${ord(term)} Knesset`,
-      lead: "There is no government yet, so there is no coalition or opposition. Here are all the votes of the new Knesset: how each faction voted and what was decided on each day.",
+      lead: (g: Sworn | null) => g
+        ? `${sworn(g)} All the votes of the new Knesset were held before that, when there was no coalition or opposition yet. Here they all are: how each faction voted and what was decided on each day.`
+        : "There is no government yet, so there is no coalition or opposition. Here are all the votes of the new Knesset: how each faction voted and what was decided on each day.",
       groupsTitle: "Two groups of factions",
       groups: (n, min) => `In each of the ${n} votes where at least ${min} members voted and factions were on opposite sides, they divided the same way: no faction voted with the factions of the other group (by the majority of each faction's members who voted).`,
       groupA: "One group:", groupB: "The other group:",

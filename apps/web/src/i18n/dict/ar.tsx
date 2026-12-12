@@ -1,10 +1,11 @@
 import type { Majority, MotionType, Stage } from "@/lib/api";
-import type { Dict } from "./ru";
+import type { Dict, Sworn } from "./ru";
 
 // Beta: translated with an AI model, not yet reviewed by a native Arabic speaker (see translation.beta below and the
 // methodology page, section "translation"). Knesset terms follow the Knesset website's Arabic pages.
 
 const kn = (n: number) => `الكنيست الـ${n}`;
+const sworn = (g: Sworn) => `أدّت الحكومة الـ${g.number}${g.pm ? ` (رئيس الحكومة: ${g.pm})` : ""} اليمين في ${g.date}.`;
 /** Arabic counted nouns: 1 and 2 have their own forms, 3–10 take the plural, 11 and up the singular. */
 const cnt = (n: number, one: string, two: string, few: string, many: string) =>
   n === 1 ? one : n === 2 ? two : n % 100 >= 3 && n % 100 <= 10 ? `${n} ${few}` : `${n} ${many}`;
@@ -128,7 +129,9 @@ export const ar: Dict = {
     finalAll: "كل التصويتات ←",
     contestedTitle: "قوانين تنازع عليها الائتلاف والمعارضة",
     splitTitle: (term) => `${kn(term)}: أين انقسمت الكتل`,
-    splitLead: "لا توجد حكومة بعد، ولذلك لا يوجد ائتلاف ولا معارضة. هذه هي التصويتات التي صوّتت فيها بعض الكتل مع وأخرى ضد.",
+    splitLead: (g: Sworn | null) => g
+      ? `${sworn(g)} جرت التصويتات أدناه قبل ذلك، حين لم يكن هناك ائتلاف ولا معارضة بعد: صوّتت فيها بعض الكتل مع وأخرى ضد.`
+      : "لا توجد حكومة بعد، ولذلك لا يوجد ائتلاف ولا معارضة. هذه هي التصويتات التي صوّتت فيها بعض الكتل مع وأخرى ضد.",
     latestVote: (d) => `آخر تصويت ${d}`,
     browse: "تصفّح",
     tiles: [
@@ -147,7 +150,9 @@ export const ar: Dict = {
     moreFilters: "مرشّحات أخرى",
     now: {
       all: (term) => `كل تصويتات الكنيست الـ${term}`,
-      lead: "لا توجد حكومة بعد، ولذلك لا يوجد ائتلاف ولا معارضة. هنا كل تصويتات الكنيست الجديدة: كيف صوّتت كل كتلة وما الذي تقرّر في كل يوم.",
+      lead: (g: Sworn | null) => g
+        ? `${sworn(g)} جرت كل تصويتات الكنيست الجديدة قبل ذلك، حين لم يكن هناك ائتلاف ولا معارضة بعد. هنا كلها: كيف صوّتت كل كتلة وما الذي تقرّر في كل يوم.`
+        : "لا توجد حكومة بعد، ولذلك لا يوجد ائتلاف ولا معارضة. هنا كل تصويتات الكنيست الجديدة: كيف صوّتت كل كتلة وما الذي تقرّر في كل يوم.",
       groupsTitle: "مجموعتان من الكتل",
       groups: (n, min) => `في كل واحد من ${n} تصويتات صوّت فيها ${min} عضوًا على الأقل وكانت الكتل على طرفين متقابلين، كان الانقسام نفسه: لم تصوّت أي كتلة مع كتل المجموعة الأخرى (بحسب أغلبية أعضاء الكتلة الذين صوّتوا).`,
       groupA: "مجموعة:", groupB: "المجموعة الأخرى:",

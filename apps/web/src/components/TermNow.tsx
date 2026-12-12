@@ -1,7 +1,8 @@
 import Link from "./Link";
 import { Title } from "./Title";
-import { getVote, listVotes, type FactionNames, type VoteDetail, type VoteSummary } from "@/lib/api";
+import { getVote, listVotes, termGovernment, type FactionNames, type VoteDetail, type VoteSummary } from "@/lib/api";
 import { partialTurnout, verdict } from "@/lib/labels";
+import { swornNote } from "@/lib/sworn";
 import { speakerRound, type RoundVote } from "@/lib/speaker";
 import { byDay, cell, likeKey, numbered, twoGroups, type Cell } from "@/lib/termNow";
 import { voteKind } from "@/lib/voteKinds";
@@ -25,7 +26,8 @@ const SYMBOL: Record<Cell, string> = { for: "+", against: "−", abstain: "0", m
 export async function TermNow({ term, startedOn }: { term: number; startedOn: string }) {
   const t = await getT();
   const d = t.d.votes.now;
-  const votes = (await listVotes({ date_from: startedOn, limit: String(MAX_VOTES) })).data.filter((v) => v.term === term);
+  const [all, gov] = await Promise.all([listVotes({ date_from: startedOn, limit: String(MAX_VOTES) }), termGovernment(term)]);
+  const votes = all.data.filter((v) => v.term === term);
   if (votes.length === 0) return <p className="muted">{t.d.common.noVotes}</p>;
   const no = numbered(votes);
   const columns = votes.slice(0, MAX_COLUMNS).reverse();   // the table reads in the order the votes were held
@@ -96,7 +98,7 @@ export async function TermNow({ term, startedOn }: { term: number; startedOn: st
 
   return (
     <div className={styles.now}>
-      <p className="muted">{d.lead}</p>
+      <p className="muted">{d.lead(swornNote(gov, t))}</p>
 
       {groups && (
         <section className="note" aria-labelledby="now-groups">

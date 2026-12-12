@@ -183,7 +183,8 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
       </section>
 
       <Stats>
-        <RateStat label={d.withCoalition} rate={s.with_coalition} unit={d.withCoalitionUnit} />
+        {/* none in a new Knesset whose votes all predate its government: "0 of 0" says nothing */}
+        {s.with_coalition.denominator > 0 && <RateStat label={d.withCoalition} rate={s.with_coalition} unit={d.withCoalitionUnit} />}
         <RateStat label={d.deviation} rate={s.deviation_from_faction} unit={d.deviationUnit} />
         <RateStat label={d.participation} rate={s.participation} unit={d.participationUnit} />
         <Stat label={d.bills} value={s.bills_initiated} detail={d.billsDetail(s.bills_joined)} />

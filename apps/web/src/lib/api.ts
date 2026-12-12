@@ -360,6 +360,13 @@ export async function termBeforeGovernment(): Promise<{ term: number; started_on
   return term ? { term: term.number, started_on: term.started_on } : null;
 }
 
+/** The first government of a term, once sworn in: a new Knesset's votes can all predate it (the votes after the
+ *  swearing-in carry blocs), and then the pages that list them must not say there is no government. */
+export async function termGovernment(term: number): Promise<Government | null> {
+  const govs = await listGovernments().then((r) => r.data, () => []);
+  return govs.filter((g) => g.term === term).sort((a, b) => a.number - b.number)[0] ?? null;
+}
+
 /** A term that has started but has no votes yet (by the latest data release): a new Knesset before its first vote.
  *  Its MKs may have records from earlier terms, so counting their records does not tell. */
 export async function termWithoutVotes(term: string): Promise<boolean> {
