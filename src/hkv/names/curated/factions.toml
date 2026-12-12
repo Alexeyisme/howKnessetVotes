@@ -1128,13 +1128,15 @@ en_short = "Shas"
 ar = "شاس (الاتحاد العالمي للسفارديم حراس التوراة)"
 ar_short = "شاس"
 [faction.1114]
-he_short = "הציונות הדתית וזהות"
+# The full name is the list as elected; the short one is the faction's own name (הציונות הדתית in the source) since
+# Zehut left on 2026-12-02 as faction 1124, so that the two do not both read "Zehut" on one vote card
+he_short = "הציונות הדתית"
 ru = "Религиозный сионизм во главе с Бецалелем Смотричем и Зеут во главе с Моше Фейглиным"
-ru_short = "Религиозный сионизм – Зеут"
+ru_short = "Религиозный сионизм"
 en = "Religious Zionism headed by Bezalel Smotrich and Zehut headed by Moshe Feiglin"
-en_short = "Religious Zionism–Zehut"
+en_short = "Religious Zionism"
 ar = "الصهيونية الدينية برئاسة بتسلئيل سموتريتش وزهوت برئاسة موشيه فيغلين"
-ar_short = "الصهيونية الدينية–زهوت"
+ar_short = "الصهيونية الدينية"
 [faction.1124]
 # Zehut (Moshe Feiglin) split from the Religious Zionism–Zehut list; the source starts the faction on 2026-12-02
 ru = "Зеут"
