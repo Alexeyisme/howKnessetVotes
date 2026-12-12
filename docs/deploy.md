@@ -141,6 +141,9 @@ sudo systemd-run --unit=hkv-coalition --uid=deploy --gid=deploy --working-direct
   previous data. The alert lists the first rows. Check them against the Knesset website; if the source is right,
   run the update once with `hkv update --accept-source-changes` (same `systemd-run` line as `hkv coalition` below).
 - `hkv coalition` reloads government posts and re-derives governments, coalition/opposition per faction and the per-vote blocs (~1 min). Every update does this too; run it after editing `src/hkv/coalition/overrides.toml` and deploying.
+- `hkv dates` re-derives, for every vote, the day it was held where the Knesset dates it by its sitting
+  (`src/hkv/ingest/dates.py`, migration 0024; ~30 s) and resolves factions again for the votes that moved. Every
+  update does this for the sittings it loads; run it once after deploying a change to the rules, then `hkv coalition`.
 
 Bill texts (roadmap L7) — descriptions from explanatory notes, plenum debates and reservations of contested final votes,
 then their translations. Each step sends its backlog as one Message Batch (half price; waits for the results, usually

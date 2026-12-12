@@ -181,6 +181,10 @@ export const ru = {
     } as Record<string, string>,
   },
   vote: {
+    datedBy: {
+      ballot_times: (source: string) => `На сайте Кнессета голосование датировано ${source} — временем открытия заседания; здесь время взято из отметок голосов депутатов.`,
+      sitting_order: (source: string, on: string) => `На сайте Кнессета голосование датировано ${source} — днём открытия заседания. Оно прошло после второго чтения, ${on}; время неизвестно.`,
+    },
     meta: (date: string, term: number, id: number) => `${date} · Кнессет ${term}-го созыва · голосование № ${id}`,
     status: (s: string) => `статус: ${s}`,
     derived: " — подсчёт по поимённым записям (официальный итог не публикуется)",

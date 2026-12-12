@@ -18,7 +18,7 @@ from uuid import UUID
 
 import psycopg
 
-from hkv.ingest import mapping as m
+from hkv.ingest import dates, mapping as m
 from hkv.sources.odata import Page, PageSource, chunks, or_filter
 
 log = logging.getLogger("hkv.ingest")
@@ -382,14 +382,20 @@ class Loader:
         at, on = m.vote_time(r["VoteDateTime"])
         status = "valid" if r["VoteStatusCode"] == 7 else "pending_verification"
         self.conn.execute(
-            """INSERT INTO vote (knesset_vote_id, session_id, knesset_item_id, term_number, occurred_at, occurred_on, ordinal,
+            """INSERT INTO vote (knesset_vote_id, session_id, knesset_item_id, term_number, occurred_at, occurred_on,
+                                 source_occurred_at, source_occurred_on, ordinal,
                                  title_he, subject_he, for_option_id, for_option_he, against_option_id, against_option_he,
                                  method, is_no_confidence, status, source_status_code, present_in, source_updated_at, source_snapshot_id)
-               VALUES (%(id)s, %(session)s, %(item)s, %(term)s, %(at)s, %(on)s,
+               VALUES (%(id)s, %(session)s, %(item)s, %(term)s, %(at)s, %(on)s, %(at)s, %(on)s,
                        %(ord)s, %(title)s, %(subject)s, %(for_id)s, %(for_he)s, %(against_id)s, %(against_he)s, %(method)s, %(noconf)s,
                        %(status)s, %(status_code)s, '{knesset_odata_v4}', %(updated)s, %(snap)s)
                ON CONFLICT (knesset_vote_id) DO UPDATE SET session_id = EXCLUDED.session_id, knesset_item_id = EXCLUDED.knesset_item_id,
-                 term_number = EXCLUDED.term_number, occurred_at = EXCLUDED.occurred_at, occurred_on = EXCLUDED.occurred_on,
+                 term_number = EXCLUDED.term_number,
+                 -- the shown date is derived (hkv.ingest.dates) and kept while the source's date is unchanged
+                 occurred_at = CASE WHEN (vote.source_occurred_at, vote.source_occurred_on) IS NOT DISTINCT FROM (EXCLUDED.source_occurred_at, EXCLUDED.source_occurred_on) THEN vote.occurred_at ELSE EXCLUDED.occurred_at END,
+                 occurred_on = CASE WHEN (vote.source_occurred_at, vote.source_occurred_on) IS NOT DISTINCT FROM (EXCLUDED.source_occurred_at, EXCLUDED.source_occurred_on) THEN vote.occurred_on ELSE EXCLUDED.occurred_on END,
+                 occurred_basis = CASE WHEN (vote.source_occurred_at, vote.source_occurred_on) IS NOT DISTINCT FROM (EXCLUDED.source_occurred_at, EXCLUDED.source_occurred_on) THEN vote.occurred_basis END,
+                 source_occurred_at = EXCLUDED.source_occurred_at, source_occurred_on = EXCLUDED.source_occurred_on,
                  ordinal = EXCLUDED.ordinal, title_he = EXCLUDED.title_he, subject_he = EXCLUDED.subject_he,
                  for_option_id = EXCLUDED.for_option_id, for_option_he = EXCLUDED.for_option_he,
                  against_option_id = EXCLUDED.against_option_id, against_option_he = EXCLUDED.against_option_he,
@@ -558,6 +564,10 @@ class Loader:
 
     def resolve_affiliations(self, vote_ids: list[int]) -> None:
         with self.run("resolve_affiliations", {"votes": len(vote_ids)}):
+            # the day a vote was held, where the source dates it by its sitting: factions are resolved on that day
+            moved = dates.derive(self.conn, self.issue, vote_ids)
+            vote_ids = sorted(set(vote_ids) | set(moved))
+            self.counts["dates_moved"] += len(moved)
             scope = "v.knesset_vote_id = ANY(%(ids)s) AND b.faction_method IN ('unresolved', 'temporal_join')"
             # 1. membership interval contains the vote date; ambiguous if another membership ends that same day
             n1 = self.conn.execute(

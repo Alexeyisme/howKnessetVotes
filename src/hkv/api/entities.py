@@ -1046,8 +1046,10 @@ def get_bill(bill_id: int, conn: Conn):
         """SELECT b2.knesset_bill_id AS id, b2.title_he FROM bill_relation br
            JOIN bill b2 ON b2.id = CASE WHEN br.from_bill_id = %(b)s THEN br.to_bill_id ELSE br.from_bill_id END
            WHERE %(b)s IN (br.from_bill_id, br.to_bill_id)""", {"b": r["pk"]}).fetchall()
+    # a final reading moved to the day of its second reading (hkv.ingest.dates) comes after it, whatever its ordinal
     timeline = conn.execute(
-        f"{VOTE_SELECT} WHERE EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.vote_id = v.id AND vs.bill_id = %s) ORDER BY v.occurred_on, v.ordinal NULLS LAST, v.knesset_vote_id",
+        f"""{VOTE_SELECT} WHERE EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.vote_id = v.id AND vs.bill_id = %s)
+            ORDER BY v.occurred_on, v.occurred_basis IS NOT DISTINCT FROM 'sitting_order', v.ordinal NULLS LAST, v.knesset_vote_id""",
         (r["pk"],)).fetchall()
     topics = conn.execute(
         """SELECT t.slug, l.label AS label_ru, he.label AS label_he, bt.origin, bt.review_state, bt.evidence FROM bill_topic bt JOIN topic t ON t.id = bt.topic_id

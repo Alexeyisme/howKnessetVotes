@@ -190,6 +190,13 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
     <article>
       <header className={styles.head}>
         <p className="small muted">{d.meta(`${t.date(vote.occurred_on)}${time ? `, ${time}` : ""}`, vote.term, vote.id)}</p>
+        {vote.occurred_basis && vote.source_occurred_on && (
+          <p className="small muted">
+            {vote.occurred_basis === "ballot_times"
+              ? d.datedBy.ballot_times(`${t.date(vote.source_occurred_on)}${vote.source_occurred_at ? `, ${t.time(vote.source_occurred_at)}` : ""}`)
+              : d.datedBy.sitting_order(t.date(vote.source_occurred_on), t.date(vote.occurred_on))}
+          </p>
+        )}
         <div className={styles.badges}>
           {/* "outside the readings" and "other decision" say nothing: the kind of vote does, where it is known */}
           {vote.stage && vote.stage !== "not_applicable" && <span className="badge">{t.d.stage[vote.stage]}</span>}

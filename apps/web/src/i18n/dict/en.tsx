@@ -174,6 +174,10 @@ export const en: Dict = {
     },
   },
   vote: {
+    datedBy: {
+      ballot_times: (source) => `The Knesset lists this vote at ${source}, when the sitting opened; the time here is when the members' votes were recorded.`,
+      sitting_order: (source, on) => `The Knesset dates this vote ${source}, the day the sitting opened. It was held after the second reading, on ${on}; the time is not known.`,
+    },
     meta: (date, term, id) => `${date} · ${ord(term)} Knesset · vote no. ${id}`,
     status: (st) => `status: ${st}`,
     derived: " — counted from roll-call records (no official result is published)",

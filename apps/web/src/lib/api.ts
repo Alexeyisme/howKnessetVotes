@@ -83,6 +83,10 @@ export interface VoteDetail extends VoteSummary {
   /** a vote not on a bill: voted bills whose name its title contains (text containment, so "named in the title") */
   mentioned_bills?: (Titled & { id: number; title_he: string })[];
   unresolved_faction_records: number;
+  /** the source dates this vote by its sitting; occurred_on/at are the day it was held (hkv.ingest.dates) */
+  occurred_basis?: "ballot_times" | "sitting_order" | null;
+  source_occurred_on?: string | null;
+  source_occurred_at?: string | null;
 }
 
 export interface Ballot extends PersonNames {

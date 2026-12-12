@@ -98,6 +98,8 @@ def main(argv: list[str] | None = None) -> int:
     nw = sub.add_parser("newterm", help="newest Knesset: what the source has published, what is left by hand, entries to paste (read-only)")
     nw.add_argument("--state", action="store_true", help="one line that changes only when the new Knesset reaches a new stage")
     nw.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
+    da = sub.add_parser("dates", help="every vote: the day it was held where the source dates it by its sitting (hkv.ingest.dates)")
+    da.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
     st = sub.add_parser("status", help="load coverage per year and backfill worker liveness")
     st.add_argument("--log", type=Path, default=Path("logs/backfill.log"))
     st.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
@@ -181,6 +183,16 @@ def main(argv: list[str] | None = None) -> int:
             print(cache_photos(conn))
             print(sync_factions(conn, None if args.no_official_factions else src))
             print(sync_parties(conn))
+        return 0
+    if args.cmd == "dates":
+        from hkv.ingest import dates
+        with psycopg.connect(args.db) as conn:
+            loader = Loader(conn, ODataClient(raw_dir=RAW_DIR))  # no source request: derived from stored votes and ballots
+            moved = dates.derive(conn, loader.issue)
+            if moved:
+                loader.resolve_affiliations(moved)
+            n = conn.execute("SELECT occurred_basis, count(*) FROM vote WHERE occurred_basis IS NOT NULL GROUP BY 1").fetchall()
+        print(f"shown dates: {dict(n)}; moved to another day: {moved}; run `hkv coalition` for the coalition per vote")
         return 0
     if args.cmd == "coalition":
         import logging

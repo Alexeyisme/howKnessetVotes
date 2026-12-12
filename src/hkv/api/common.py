@@ -162,6 +162,10 @@ class VoteDetail(VoteSummary):
     factions_without_records: list[FactionWithoutRecords] = []  # empty when the vote has no roll call at all
     mentioned_bills: list[BillRef] = []  # a vote not on a bill whose title names a voted bill (mentioned_bills())
     unresolved_faction_records: int
+    # the source dates this vote by its sitting; occurred_on/at are the day it was held (hkv.ingest.dates), null otherwise
+    occurred_basis: Literal["ballot_times", "sitting_order"] | None = None
+    source_occurred_on: dt.date | None = None
+    source_occurred_at: dt.datetime | None = None
 
 
 class Ballot(PersonNames, BallotFactionNames):

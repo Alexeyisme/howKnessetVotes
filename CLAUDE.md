@@ -28,7 +28,7 @@ The owner writes in Russian or English — answer in the language of the message
 | `src/hkv/translate/` | machine translation of bill/vote titles (Claude API, glossary, checks); `text_translation` keyed by SHA-256 of the Hebrew |
 | `src/hkv/coalition/` + `overrides.toml` | governments and coalition/opposition per faction derived from government posts; `vote_bloc` |
 | `src/hkv/api/` | FastAPI: `app.py` (votes), `entities.py` (members, factions, parties, governments, bills, compare), `topics.py`, `names.py` (`?lang=` display names and titles), `suggestions.py` (visitor corrections), `common.py` |
-| `src/hkv/cli.py` | `hkv` command: ingest, backfill, legacy, update, initiators, topics, names, coalition, verify, status |
+| `src/hkv/cli.py` | `hkv` command: ingest, backfill, legacy, update, initiators, topics, names, coalition, dates, verify, status |
 | `apps/web/` | Next.js 16 site (see below); has its own `CLAUDE.md`/`AGENTS.md` |
 | `tests/` | pytest; each test gets a fresh migrated throwaway database |
 | `infra/` | `compose.yaml` (local DB), `compose.prod.yaml`, `Caddyfile`, `nginx-cache.conf` (HTML micro-cache), `systemd/` units, `loadtest/` (k6 kit, docs/deploy.md#capacity) |
@@ -54,6 +54,9 @@ CI (`.github/workflows/ci.yml`) runs pytest against Postgres plus web tests, lin
 - **Faction is resolved at the vote date**, never "current faction". Party ≠ faction: a faction is one list in one
   Knesset; a party spans Knessets (`party_faction`), and a joint list belongs to every member party.
 - **Abstain, present-not-voting and no record are different things.** Never fold one into another.
+- **A vote's shown date can differ from the source's.** The Knesset sometimes dates a vote by its sitting;
+  `hkv.ingest.dates` derives the day it was held (`occurred_basis`), keeps the source's in `source_occurred_*`, and
+  logs a `data_issue`. Use `occurred_on`/`occurred_at` everywhere else.
 - **Nothing from the source is silently dropped or fixed**: problems go to `data_issue`, every row points to its
   `source_snapshot`, source corrections keep the old version in `row_revision`.
 - **Curated data needs evidence.** `coalition/overrides.toml` entries carry an `evidence` field; names in
