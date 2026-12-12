@@ -15,6 +15,7 @@ Knesset, the website's official faction names are stored as well and win (view p
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import logging
@@ -30,7 +31,7 @@ from typing import Protocol
 import psycopg
 
 from hkv.sources.odata import USER_AGENT, ODataClient, Page, _urlopen
-from hkv.topics import he_norm
+from hkv.topics import ar_norm, he_norm
 
 log = logging.getLogger("hkv.names")
 CURATED = Path(__file__).parent / "curated"
@@ -150,6 +151,59 @@ def name_tokens(name: str) -> frozenset[str]:
 def load_bill_statuses() -> dict[str, dict[str, str]]:
     """The Knesset's bill statuses in en/ru/ar by their Hebrew label (curated/bill_status.toml)."""
     return tomllib.loads((CURATED / "bill_status.toml").read_text())["status"]
+
+
+# Words of a popular name that say nothing about which law is meant.
+_LAW_WORDS = {"he": {"חוק", "הצעת"}, "ru": {"закон", "закона", "законопроект", "о", "об", "по", "для", "в", "на", "и"},
+              "en": {"law", "bill", "act", "the", "of", "for", "on", "and"}, "ar": {"قانون", "مشروع"}}
+_HE_PREFIX = re.compile(r"[וש]?(?:מה|[הבלמכ])?")
+
+
+def _law_tokens(text: str, lang: str) -> list[str]:
+    norm = he_norm(text) if lang == "he" else ar_norm(text) if lang == "ar" else text.lower()
+    return [w for w in re.findall(r"[^\W_]+", norm) if w not in _LAW_WORDS[lang]]
+
+
+def _same_word(a: str, b: str, lang: str) -> bool:
+    """The same word in two forms. Hebrew: with or without its prefix letters ("גיוס" and "הגיוס"; "הלאומי" is not
+    "הלאום"). Arabic: with or without the article. Russian, English: all but the last letter of the shorter in common,
+    at least four letters ("призыв" and "призыве", not "признание")."""
+    if a == b:
+        return True
+    short, long = sorted((a, b), key=len)
+    if len(short) < 3:
+        return False
+    if lang == "he":
+        return long.endswith(short) and _HE_PREFIX.fullmatch(long[:-len(short)]) is not None
+    if lang == "ar":
+        return long == "ال" + short
+    common = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), len(short))
+    return common >= max(4, len(short) - 1)
+
+
+@dataclass(frozen=True)
+class PopularLaw:
+    """Bills known by a name their official titles do not have (curated/popular_laws.toml)."""
+    names: dict[str, list[str]]   # he / ru / en / ar: the popular names, the first is the one shown
+    bills: list[int]              # Knesset bill IDs
+    titles: list[str]             # and every bill whose Hebrew title has one of these texts
+    evidence: str                 # where the name is used for these bills
+
+    def matching(self, q: str, lang: str) -> str | None:
+        """The first popular name in `lang` whose every telling word the query has, or None."""
+        asked = _law_tokens(q, lang)
+        for name in self.names.get(lang, []):
+            words = _law_tokens(name, lang)
+            if words and all(any(_same_word(w, a, lang) for a in asked) for w in words):
+                return name
+        return None
+
+
+@functools.cache
+def popular_laws() -> list[PopularLaw]:
+    laws = tomllib.loads((CURATED / "popular_laws.toml").read_text(encoding="utf-8"))["law"]
+    return [PopularLaw(names={k: e[k] for k in ("he", "ru", "en", "ar")}, bills=e.get("bills", []), titles=e.get("titles", []),
+                       evidence=e["evidence"]) for e in laws]
 
 
 def load_curated() -> tuple[dict[int, dict], dict[int, dict]]:

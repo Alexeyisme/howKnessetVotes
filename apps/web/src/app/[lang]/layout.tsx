@@ -55,7 +55,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         <Suspense fallback={<header className="site-header"><div className="wrap brand">{d.site.name}</div></header>}>
           <SiteHeader locale={t.locale} brand={d.site.name} language={d.nav.language} navigation={d.nav.label} more={d.nav.more} items={navItems}
                       search={{ placeholder: d.nav.searchPh, label: d.nav.searchLabel, members: d.search.members,
-                                parties: d.search.factions, topics: d.search.topics, all: d.common.find }} />
+                                parties: d.search.factions, topics: d.search.topics, bills: d.search.bills, votes: d.search.votes, all: d.common.find }} />
         </Suspense>
         <main className="wrap">
           {/* a version whose translation no native speaker has reviewed says so on every page */}

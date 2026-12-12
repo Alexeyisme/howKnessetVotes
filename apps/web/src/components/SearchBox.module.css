@@ -14,5 +14,7 @@
 .groupTitle { font-size: 0.75rem; color: var(--muted); padding: 4px 10px 2px; text-transform: uppercase; letter-spacing: 0.04em; }
 .hit { display: flex; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 8px; color: var(--ink); }
 .hit:hover, .active { background: var(--note-bg); text-decoration: none; }
-.sub { color: var(--muted); font-size: 0.875rem; }
+/* a bill title can be four lines long: two are enough to recognise it */
+.label { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.sub { color: var(--muted); font-size: 0.875rem; flex: none; max-width: 45%; }
 .all { color: var(--accent); margin-top: 4px; border-top: 1px solid var(--hairline); border-radius: 0 0 8px 8px; }

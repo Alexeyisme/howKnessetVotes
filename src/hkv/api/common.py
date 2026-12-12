@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Annotated, ClassVar, Literal
 
 from fastapi import Depends, Request
@@ -12,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from hkv.api.names import (BallotFactionNames, ExplanationTranslations, FactionNames, PersonNames, ProseText, SummaryTranslations,
                            TitleTranslations)
+from hkv.topics import HE_PREFIX, he_norm
 
 DEFAULT_DB = "postgresql://knesset:knesset@localhost:5433/knesset"
 VOTE_CARD = "https://main.knesset.gov.il/Activity/plenum/Votes/Pages/vote.aspx?voteId={}"
@@ -370,33 +373,102 @@ FTS_CONFIG = {"ru": "russian", "en": "english", "ar": "arabic"}   # must match t
 SCRIPT_LANG = {"cyrillic": "ru", "latin": "en", "arabic": "ar"}
 
 
-def translated_title_match(conn: Connection, q: str) -> tuple[str, dict] | None:
-    """SQL condition on `bill b` and its parameters: the bill's title translated into the query's language
-    (text_translation, R4) has every word of the query. None for a Hebrew query, a number, or no words at all.
+# Words that say nothing about which law or vote is meant: they do not carry the "some of the words" level. Without
+# this "7 октября третье чтение" listed every title with "(второе и третье чтение)" before those about 7 October.
+GENERIC = {"חוק", "הצעת", "הצעה", "תיקון", "מס", "קריאה", "הצבעה", "כנסת", "הכנסת",
+           "закон", "закона", "законы", "законопроект", "поправка", "поправки", "чтение", "чтении", "чтения", "первое", "второе", "третье",
+           "голосование", "голосования", "кнессет", "кнессета", "созыв", "созыва",
+           "law", "bill", "amendment", "reading", "first", "second", "third", "vote", "voting", "knesset",
+           "قانون", "مشروع", "تعديل", "قراءة", "تصويت", "الكنيست"}
 
-    A title has a word if it has the same stem, or a word that starts with the query's word as typed. Stems alone
-    miss forms the stemmer splits ("призыв" is stemmed to "приз", "призыве" to "призыв"). Only when no voted bill
-    matches that way does a stem also match as the start of a longer one, so "налоги" still finds a lone
+
+@dataclass(frozen=True)
+class Level:
+    """One way a title can match the query. `cond` and `hits` take the alias of a row with `title_he` (bill b, vote v)
+    and return SQL: the condition, and how well the title matches (results are ordered by it, then by date)."""
+    name: str                       # "all": every word; "some": at least one telling word; "similar": typo-tolerant (Hebrew)
+    cond: Callable[[str], str]
+    hits: Callable[[str], str]
+
+
+@dataclass(frozen=True)
+class TitleQuery:
+    """A query against titles: the levels to try, strictest first, and the parameters of their SQL."""
+    levels: list[Level]
+    params: dict
+    translated: bool
+
+
+def title_query(q: str) -> TitleQuery | None:
+    """How to find the query's words in titles. Russian, English, Arabic: in the title's translation into that language
+    (text_translation, R4); Hebrew: in the official title. None for a number or no words at all.
+
+    Translated titles. A title has a word if it has the same stem, or a word that starts with the query's word as
+    typed. Stems alone miss forms the stemmer splits ("призыв" is stemmed to "приз", "призыве" to "призыв"). Only when
+    nothing matches that way does a stem also match as the start of a longer one, so "налоги" still finds a lone
     "налоговый"; doing that always found "признание" for "призыв" and "банкротство" for "банки". The stem-start
-    condition stays in both cases: it is the one the index of migration 0019 answers."""
-    lang = SCRIPT_LANG.get(detect_script(q))
+    condition stays in both cases: it is the one the index of migration 0019 answers.
+
+    Hebrew titles. Every word of the query somewhere in the normalised title, in any order ("חוק הגיוס 2021" used to
+    need the three words in a row); the phrase as typed and a whole-word match come first.
+
+    When no title has every word, a title with some of them is better than nothing ("7 октября третье чтение"): the
+    level "some" takes any word that is not a number, not shorter than three letters and not "law" or "amendment",
+    most words first. The caller says so to the reader."""
+    script = detect_script(q)
+    if script == "hebrew":
+        n = he_norm(q)
+        words = [w for w in re.findall(r"[^\W_]+", n) if len(w) >= 2]
+        telling = [i for i, w in enumerate(words) if len(w) >= 3 and not w.isdigit() and w not in GENERIC]
+        params = {"n": n, "like": f"%{n}%", "word": rf"(^|[ (]){HE_PREFIX}{re.escape(n)}($|[ ),.:;])"} | {f"h{i}": f"%{w}%" for i, w in enumerate(words)}
+
+        def has(a: str, i: int) -> str:
+            return f"he_norm({a}.title_he) LIKE %(h{i})s"
+        levels = [Level("all", lambda a: " AND ".join(has(a, i) for i in range(len(words))) or f"he_norm({a}.title_he) LIKE %(like)s",
+                        lambda a: f"((he_norm({a}.title_he) LIKE %(like)s)::int * 2 + (he_norm({a}.title_he) ~ %(word)s)::int)")]
+        if len(words) > 1 and telling:
+            levels.append(Level("some", lambda a: "(" + " OR ".join(has(a, i) for i in telling) + ")",
+                                lambda a: "(" + " + ".join(f"({has(a, i)})::int" for i in telling) + ")"))
+        levels.append(Level("similar", lambda a: f"%(n)s <%% he_norm({a}.title_he)", lambda a: f"word_similarity(%(n)s, he_norm({a}.title_he))"))
+        return TitleQuery(levels, params, translated=False)
+    lang = SCRIPT_LANG.get(script)
     words = re.findall(r"[^\W_]+", q)
     if not lang or not words:
         return None
     cfg = f"'{FTS_CONFIG[lang]}'::regconfig"
-    params = {"lang": lang, "tsq": " & ".join(f"{w}:*" for w in words), "words": words} | {f"w{i}": w for i, w in enumerate(words)}
-    loose = f"""x.language = %(lang)s AND to_tsvector({cfg}, x.text) @@ to_tsquery({cfg}, %(tsq)s)
-                AND x.source_sha256 = title_sha(b.title_he)"""
+    telling = [w for w in words if len(w) >= 3 and not w.isdigit() and w.lower() not in GENERIC]
+    params = {"lang": lang, "tsq": " & ".join(f"{w}:*" for w in words), "tsq_any": " | ".join(f"{w}:*" for w in telling),
+              "words": words, "telling": telling} | {f"w{i}": w for i, w in enumerate(words)}
+    loose = f"to_tsvector({cfg}, x.text) @@ to_tsquery({cfg}, %(tsq)s)"
     strict = loose + "".join(
         f" AND (to_tsvector({cfg}, x.text) @@ plainto_tsquery({cfg}, %(w{i})s) OR x.text ~* ('\\m' || %(w{i})s))" for i in range(len(words)))
-    found = conn.execute(f"""SELECT EXISTS (SELECT 1 FROM bill b WHERE EXISTS (SELECT 1 FROM text_translation x WHERE {strict})
-                                            AND EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)) AS found""", params).fetchone()
+
+    def of(cond: str) -> Callable[[str], str]:
+        return lambda a: f"EXISTS (SELECT 1 FROM text_translation x WHERE x.language = %(lang)s AND {cond} AND x.source_sha256 = title_sha({a}.title_he))"
+
+    # the query's words the title has as written, plus the telling words it has by stem: "reasonableness" lists titles
+    # with that word before those with "reasonable", and at the level "some" a title with two of the words comes first
+    def hits(a: str) -> str:
+        return f"""(SELECT (SELECT count(*) FROM unnest(%(words)s::text[]) w WHERE x.text ILIKE '%%' || w || '%%')
+                         + (SELECT count(*) FROM unnest(%(telling)s::text[]) w WHERE to_tsvector({cfg}, x.text) @@ to_tsquery({cfg}, w || ':*'))
+                    FROM text_translation x WHERE x.language = %(lang)s AND x.source_sha256 = title_sha({a}.title_he))"""
+    levels = [Level("all", of(strict), hits), Level("all", of(loose), hits)]
+    if len(words) > 1 and telling:
+        levels.append(Level("some", of(f"to_tsvector({cfg}, x.text) @@ to_tsquery({cfg}, %(tsq_any)s)"), hits))
+    return TitleQuery(levels, params, translated=True)
+
+
+VOTED_BILL = "EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)"
+
+
+def translated_title_match(conn: Connection, q: str) -> tuple[str, dict] | None:
+    """SQL condition on `bill b` and its parameters: the bill's title translated into the query's language has every
+    word of the query (title_query, without its "some of the words" level). None for a Hebrew query, a number, or no
+    words at all."""
+    tq = title_query(q)
+    if tq is None or not tq.translated:
+        return None
+    strict, loose = tq.levels[0], tq.levels[1]
+    found = conn.execute(f"SELECT EXISTS (SELECT 1 FROM bill b WHERE {strict.cond('b')} AND {VOTED_BILL}) AS found", tq.params).fetchone()
     found = found["found"] if isinstance(found, dict) else found[0]
-    return f"EXISTS (SELECT 1 FROM text_translation x WHERE {strict if found else loose})", params
-
-
-# How many of the query's words the translated title of row `q` has as written (not only as a stem): the order of
-# search results, so that "reasonableness" lists titles with that word before those with "reasonable".
-TITLE_WORD_HITS = """(SELECT count(*) FROM unnest(%(words)s::text[]) w WHERE EXISTS (
-                         SELECT 1 FROM text_translation x WHERE x.language = %(lang)s AND x.source_sha256 = title_sha(q.title_he)
-                           AND x.text ILIKE '%%' || w || '%%'))"""
+    return (strict if found else loose).cond("b"), tq.params

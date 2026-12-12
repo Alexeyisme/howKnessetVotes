@@ -50,7 +50,7 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
         <h1>{d.title}</h1>
         <p className={styles.lead}>{d.lead}</p>
         <SearchBox locale={t.locale} action={t.href("/search")} large
-                   labels={{ placeholder: d.searchPh, label: t.d.nav.searchLabel, button: t.d.common.find, members: t.d.search.members, parties: t.d.search.factions, topics: t.d.search.topics, all: t.d.common.find }} />
+                   labels={{ placeholder: d.searchPh, label: t.d.nav.searchLabel, button: t.d.common.find, members: t.d.search.members, parties: t.d.search.factions, topics: t.d.search.topics, bills: t.d.search.bills, votes: t.d.search.votes, all: t.d.common.find }} />
         <p className="small muted">
           {d.examples}{" "}
           {examples.map((q, n) => <span key={q}>{n > 0 && " · "}<Link href={`/search?q=${encodeURIComponent(q)}`}>{q}</Link></span>)}

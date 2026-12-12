@@ -374,10 +374,18 @@ export interface TopicDetail extends TopicSummary {
   aliases_ar: string[];
   recent_bills: BillSummary[];
 }
+/** Bills known by a popular name their official titles do not have ("reasonableness"); `source_url` says where the name is used. */
+export interface KnownLaw { name: string; evidence: string; source_url?: string | null; bills: BillSummary[] }
 export interface SearchResult {
   topics: TopicSummary[];
+  laws: KnownLaw[];
   bills: BillSummary[];
   bills_total?: number | null;
+  /** votes found by their own title (agenda motions, no-confidence votes, announcements), not through a bill */
+  votes: VoteSummary[];
+  votes_total?: number | null;
+  /** how bill and vote titles match: every word, only some of the words, or a similar spelling */
+  match?: "all" | "some" | "similar" | null;
   members: (PersonNames & { id: number })[];
   factions: (FactionNames & { id: number; term: number })[];
   script: string;
@@ -398,4 +406,5 @@ export const compareFactions = (a: number, b: number, p: Params = {}) => get<{ d
 
 export const listTopics = () => get<{ data: TopicSummary[]; meta: Meta }>(`/api/v1/topics`);
 export const getTopic = (slug: string) => get<{ data: TopicDetail; meta: Meta }>(`/api/v1/topics/${encodeURIComponent(slug)}`);
-export const search = (q: string) => get<{ data: SearchResult; meta: Meta }>(`/api/v1/search${qs({ q })}`);
+/** `section` and `offset`: one list of the results, 50 per page (every result is reachable). */
+export const search = (q: string, p: Params = {}) => get<{ data: SearchResult; meta: Meta }>(`/api/v1/search${qs({ ...p, q })}`);

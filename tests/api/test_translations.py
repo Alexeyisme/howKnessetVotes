@@ -319,7 +319,7 @@ def test_turnstile_and_per_visitor_limit(client, url, monkeypatch):
 
 def test_search_translated_titles_in_any_word_form(client, url):
     """Russian search stems; where no title has the word, it also matches as the start of a longer one: "налоги" finds a
-    lone title with "налоговых". Every word must match. A short stem must not match unrelated words when a title has
+    lone title with "налоговых". Every word must match (or the result is marked as having only some). A short stem must not match unrelated words when a title has
     the word itself: "призыв" (stem "приз") finds "призыве", not "признании"."""
     with psycopg.connect(url) as conn:
         conn.execute("""INSERT INTO text_translation (source_sha256, language, text) VALUES (%s, 'ru', %s)
@@ -329,7 +329,9 @@ def test_search_translated_titles_in_any_word_form(client, url):
         return [b["id"] for b in client.get("/api/v1/search", params={"q": q, "lang": "ru"}).json()["data"]["bills"]]
     assert ids("налоги") == [BILL]
     assert ids("Налоговые льготы") == [BILL]
-    assert ids("налоги пенсии") == []
+    # no title has both words: the search lists titles with one of them and says so; the bills list stays strict
+    some = client.get("/api/v1/search", params={"q": "налоги пенсии", "lang": "ru"}).json()["data"]
+    assert [b["id"] for b in some["bills"]] == [BILL] and some["match"] == "some"
     # the bills list searches the same translated titles; a number still finds the bill
     def listed(q):
         return [b["id"] for b in client.get("/api/v1/bills", params={"q": q, "lang": "ru"}).json()["data"]]

@@ -1,0 +1,104 @@
+# Popular names of well-known laws (roadmap R8). The press and the public call a law "the Nation-State Law" or
+# "חוק הגיוס"; its official title often has none of those words ("Basic Law: The Judiciary (Amendment No. 3)"), so
+# the search could not find it. An entry lists the names in the site's four languages (the first of each language is
+# the one shown), the bills they mean, and where the name is used for them.
+#
+# bills:    Knesset bill IDs (the number in /bills/<id>).
+# titles:   and every voted bill whose Hebrew title contains one of these texts (compared after he_norm: quotes,
+#           hyphens and maqaf are spaces), for a law that comes back as new bills.
+# evidence: where the name is used for these bills. A name without a source does not go in.
+#
+# A query matches a name when it has every word of the name except "law" ("закон о призыве 2021" → "закон о призыве";
+# word forms and Hebrew prefix letters are allowed, see hkv.names.PopularLaw). Keep names specific: a one-word name
+# is matched by every query with that word. The Arabic names are unreviewed, like the rest of the Arabic site.
+
+[[law]]
+he = ["עילת הסבירות", "חוק הסבירות", "צמצום עילת הסבירות"]
+ru = ["принцип разумности", "закон о разумности", "довод неразумности", "критерий разумности"]
+en = ["reasonableness", "reasonableness standard", "reasonableness law"]
+ar = ["حجة المعقولية", "قانون المعقولية", "ذريعة المعقولية"]
+bills = [2207472]   # Basic Law: The Judiciary (Amendment No. 3), 2023
+evidence = "Hebrew Wikipedia, «עילת הסבירות»: the 2023 amendment No. 3 to Basic Law: The Judiciary is the law that limited the reasonableness standard — https://he.wikipedia.org/wiki/עילת_הסבירות"
+
+[[law]]
+he = ["חוק הלאום"]
+ru = ["закон о национальном государстве", "закон о национальном характере государства", "закон о еврейском характере государства"]
+en = ["nation-state law", "nation state", "nationality law"]
+ar = ["قانون القومية"]
+titles = ["מדינת הלאום של העם היהודי"]   # the Basic Law of 2018 and the bills to amend or repeal it
+evidence = "Hebrew Wikipedia, «חוק יסוד: ישראל – מדינת הלאום של העם היהודי»: known as «חוק הלאום» — https://he.wikipedia.org/wiki/חוק_יסוד:_ישראל_–_מדינת_הלאום_של_העם_היהודי"
+
+[[law]]
+he = ["חוק הגיוס", "חוק הפטור מגיוס", "גיוס בני ישיבות", "גיוס חרדים"]
+ru = ["закон о призыве", "призыв ультраортодоксов", "призыв харедим", "призыв учащихся йешив"]
+en = ["draft law", "conscription law", "haredi draft", "haredi conscription"]
+ar = ["قانون التجنيد", "تجنيد الحريديم"]
+# Security Service Law: amendments No. 19 (2014), its 2015 correction and No. 21 (2015); the bill "integration of
+# yeshiva students" of 2022, carried over in June 2024 and passed in 2026 under another title (bill 2168881).
+bills = [487130, 565194, 571382, 2168881]
+titles = ["שילוב תלמידי ישיבות"]   # the same bill as first tabled in 2021 (amendment No. 25)
+evidence = "Hebrew Wikipedia: the High Court case on amendments 19 and 21 to the Security Service Law is «בג\"ץ חוק הגיוס», and the 2022 bill «שילוב תלמידי ישיבות» is «המכונה חוק הגיוס» — https://he.wikipedia.org/wiki/בג\"ץ_התנועה_למען_איכות_השלטון_נגד_הכנסת_(חוק_הגיוס) , https://he.wikipedia.org/wiki/הצעת_חוק_שירות_ביטחון_(תיקון_מס'_26)_(שילוב_תלמידי_ישיבות)"
+
+[[law]]
+he = ["חוק איחוד משפחות", "איחוד משפחות"]
+ru = ["закон о воссоединении семей", "воссоединение семей"]
+en = ["family reunification law", "family unification law"]
+ar = ["قانون لم الشمل", "لم الشمل"]
+titles = ["האזרחות והכניסה לישראל"]   # the temporary order of 2003, its extensions and the law of 2022
+evidence = "English Wikipedia, «Citizenship and Entry into Israel Law»: the law bars the family reunification otherwise available through marriage to an Israeli citizen — https://en.wikipedia.org/wiki/Citizenship_and_Entry_into_Israel_Law"
+
+[[law]]
+he = ["פסקת ההתגברות", "חוק ההתגברות"]
+ru = ["параграф преодоления", "закон о преодолении вето Верховного суда", "преодоление вето БАГАЦа"]
+en = ["override clause", "override law"]
+ar = ["فقرة التغلب", "بند التغلب"]
+titles = ["התגברות"]   # "Basic Law: Override" and the override-clause amendments to Basic Law: Human Dignity and Liberty
+evidence = "Hebrew Wikipedia, «פסקת התגברות» (Override clause) — https://he.wikipedia.org/wiki/פסקת_התגברות"
+
+[[law]]
+he = ["חוק הנבצרות"]
+ru = ["закон о недееспособности премьер-министра", "закон о недееспособности"]
+en = ["incapacitation law", "recusal law"]
+ar = ["قانون التعذر", "قانون العزل"]
+bills = [2201424]   # Basic Law: The Government (Amendment No. 12), 2023
+evidence = "Hebrew Wikipedia: the petition against the amendment to Basic Law: The Government on a prime minister's incapacity is «בג\"ץ חוק הנבצרות» — https://he.wikipedia.org/wiki/בג\"ץ_התנועה_למען_איכות_השלטון_נגד_הכנסת_(חוק_הנבצרות)"
+
+[[law]]
+he = ["חוק הוועדה לבחירת שופטים", "שינוי הרכב הוועדה לבחירת שופטים"]
+ru = ["закон о комиссии по выбору судей", "комиссия по выбору судей", "комиссия по назначению судей"]
+en = ["judicial selection committee law", "judicial selection committee"]
+ar = ["قانون لجنة اختيار القضاة", "لجنة تعيين القضاة"]
+bills = [2201200, 2201202]   # Basic Law: The Judiciary (Amendment No. 4) and Courts Law (Amendment No. 105), 2025
+evidence = "Hebrew Wikipedia, «הוועדה לבחירת שופטים»: on 27 March 2025 the Knesset amended Basic Law: The Judiciary to change the committee's composition; the bills' official summaries say the same — https://he.wikipedia.org/wiki/הוועדה_לבחירת_שופטים"
+
+[[law]]
+he = ["חוק ההסדרה"]
+ru = ["закон о регуляции", "закон об урегулировании поселений"]
+en = ["settlement regulation law", "regularization law", "regularisation law"]
+ar = ["قانون التسوية", "قانون تبييض المستوطنات"]
+bills = [2010254]   # Law for the Regularisation of Settlement in Judea and Samaria, 2017
+evidence = "Hebrew Wikipedia, «חוק להסדרת ההתיישבות ביהודה והשומרון»: «המוכר בשם המקוצר חוק ההסדרה» — https://he.wikipedia.org/wiki/חוק_להסדרת_ההתיישבות_ביהודה_והשומרון"
+
+[[law]]
+he = ["חוק אל-ג'זירה", "חוק אלג'זירה", "חוק אל גזירה"]
+ru = ["закон об Аль-Джазире", "закон об Альджазире", "закон Аль-Джазира"]
+en = ["al jazeera law", "aljazeera law"]
+ar = ["قانون الجزيرة"]
+titles = ["גוף שידורים זר"]   # the temporary order of 2024, its amendments and the 2025 order
+evidence = "Hebrew Wikipedia, «חוק מניעת פגיעת גוף שידורים זר בביטחון המדינה»: «המוכר בכינוי חוק אל-ג'זירה» — https://he.wikipedia.org/wiki/חוק_מניעת_פגיעת_גוף_שידורים_זר_בביטחון_המדינה"
+
+[[law]]
+he = ["חוק החרם"]
+ru = ["закон о бойкоте"]
+en = ["boycott law", "anti-boycott law"]
+ar = ["قانون المقاطعة"]
+bills = [356973]   # Law for Prevention of Damage to the State of Israel through Boycott, 2011
+evidence = "Hebrew Wikipedia, «חוק למניעת פגיעה במדינת ישראל באמצעות חרם»: «המכונה בקיצור חוק החרם» — https://he.wikipedia.org/wiki/חוק_למניעת_פגיעה_במדינת_ישראל_באמצעות_חרם"
+
+[[law]]
+he = ["חוק הנכבה"]
+ru = ["закон о Накбе"]
+en = ["nakba law"]
+ar = ["قانون النكبة"]
+bills = [326820]   # Budget Foundations Law (Amendment No. 40), 2011
+evidence = "Hebrew Wikipedia, «תיקון מספר 40 לחוק יסודות התקציב»: «נקרא גם: חוק הנכבה» — https://he.wikipedia.org/wiki/תיקון_מספר_40_לחוק_יסודות_התקציב"

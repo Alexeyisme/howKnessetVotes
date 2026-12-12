@@ -23,7 +23,7 @@ The owner writes in Russian or English — answer in the language of the message
 | `db/migrations/NNNN_*.sql`, `db/migrate.py` | Postgres 17 schema, applied in order |
 | `src/hkv/sources/odata.py` | Knesset OData v4 client (paced, raw pages saved to `data/raw/`) |
 | `src/hkv/ingest/` | `loader`/`mapping` (v4 → DB), `backfill` (parallel history), `legacy` (old Votes.svc: official totals ≤ 2021-07), `update` (daily job), `verify` |
-| `src/hkv/names/` + `curated/*.toml` | MK/faction names in he/en/ru/ar, photos, parties (`parties.toml`), faction short names (`factions.toml`) |
+| `src/hkv/names/` + `curated/*.toml` | MK/faction names in he/en/ru/ar, photos, parties (`parties.toml`), faction short names (`factions.toml`), popular names of well-known laws for the search (`popular_laws.toml`, each with `evidence`) |
 | `src/hkv/topics/` | topic taxonomy, rule-based + official law classification |
 | `src/hkv/translate/` | machine translation of bill/vote titles (Claude API, glossary, checks); `text_translation` keyed by SHA-256 of the Hebrew |
 | `src/hkv/coalition/` + `overrides.toml` | governments and coalition/opposition per faction derived from government posts; `vote_bloc` |
