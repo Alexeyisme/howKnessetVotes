@@ -57,13 +57,14 @@ export const en: Dict = {
   motion: {
     adopt_bill: "Vote on the bill", reject_bill: "Removing the bill from the agenda",
     adopt_section: "Vote on sections of the bill", reservation: "Vote on a reservation (amendment)",
-    no_confidence: "No-confidence motion", agenda: "Motion for the agenda", secondary_legislation: "Secondary legislation",
+    no_confidence: "No-confidence motion", confidence: "Confidence vote in a government", agenda: "Motion for the agenda", secondary_legislation: "Secondary legislation",
     procedural: "Procedural decision", other: "Other decision", unknown: "Question type unknown",
   } as Record<MotionType, string>,
   motionHint: {
     reservation: "“For” here means for the reservation (an amendment, usually by the opposition), not for the bill as a whole.",
     reject_bill: "“For” here means for removing the bill from the agenda.",
     no_confidence: "“For” here means for no confidence in the government.",
+    confidence: "“For” here means for confidence in the new government: with it the government takes office.",
     adopt_section: "“For” here means for adopting the listed sections in second reading.",
   },
   method: {
@@ -90,6 +91,7 @@ export const en: Dict = {
       case "reservation": return yes ? "Reservation adopted" : "Reservation rejected";
       case "adopt_section": return yes ? "Sections adopted" : "Sections rejected";
       case "no_confidence": return yes ? "No-confidence motion passed" : "No-confidence motion failed";
+      case "confidence": return yes ? "The Knesset expressed confidence in the government" : "The Knesset did not express confidence in the government";
       case "reject_bill": return yes ? "Bill removed from the agenda" : "Bill not removed from the agenda";
       default: return yes ? "Motion adopted" : "Motion rejected";
     }
@@ -127,6 +129,8 @@ export const en: Dict = {
     finalTitle: "Latest final votes",
     finalAll: "All votes →",
     contestedTitle: "Laws the coalition and opposition fought over",
+    govTitle: (n) => `The confidence vote in the ${ord(n)} government`,
+    govLead: (pm) => `${pm ? `Prime Minister: ${pm}. ` : ""}How every faction and every member voted is on the vote's page.`,
     splitTitle: (term) => `The ${ord(term)} Knesset: where the factions split`,
     splitLead: (g: Sworn | null) => g
       ? `${sworn(g)} The votes below were held before that, when there was no coalition or opposition yet: in them some factions voted for and others against.`
@@ -166,7 +170,7 @@ export const en: Dict = {
     },
     filters: { main: "Bills (all readings)", contested: "Contested", opposed: "Factions split", final: "Final (third reading)", first: "First reading", preliminary: "Preliminary", all: "All votes" },
     lead: {
-      main: "Votes on bills as a whole at every reading, and no-confidence motions. Reservations, sections and procedural votes are under “All votes”.",
+      main: "Votes on bills as a whole at every reading, no-confidence motions and confidence votes in a new government. Reservations, sections and procedural votes are under “All votes”.",
       final: "Votes after which a bill becomes law (or does not).",
       contested: "Final votes where the coalition majority and the opposition majority voted differently, with at least 60 members voting: the laws that were fought over.",
       opposed: "Votes of any kind where some factions voted for and others against (by the majority of each faction\u2019s members who voted), with at least 60 members voting. Unlike “Contested”, this needs no coalition, so it also shows the fights in a new Knesset before its government is formed.",
@@ -178,6 +182,8 @@ export const en: Dict = {
       ballot_times: (source) => `The Knesset lists this vote at ${source}, when the sitting opened; the time here is when the members' votes were recorded.`,
       sitting_order: (source, on) => `The Knesset dates this vote ${source}, the day the sitting opened. It was held after the second reading, on ${on}; the time is not known.`,
     },
+    titledBy: "On the Knesset's website this vote has the title of another vote of the same sitting:",
+    titledByWhy: "The title here is corrected from the agenda item the source itself links the vote to.",
     meta: (date, term, id) => `${date} · ${ord(term)} Knesset · vote no. ${id}`,
     status: (st) => `status: ${st}`,
     derived: " — counted from roll-call records (no official result is published)",

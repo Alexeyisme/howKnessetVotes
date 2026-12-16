@@ -18,7 +18,7 @@ from uuid import UUID
 
 import psycopg
 
-from hkv.ingest import dates, mapping as m
+from hkv.ingest import dates, kinds, mapping as m
 from hkv.sources.odata import Page, PageSource, chunks, or_filter
 
 log = logging.getLogger("hkv.ingest")
@@ -384,10 +384,10 @@ class Loader:
         self.conn.execute(
             """INSERT INTO vote (knesset_vote_id, session_id, knesset_item_id, term_number, occurred_at, occurred_on,
                                  source_occurred_at, source_occurred_on, ordinal,
-                                 title_he, subject_he, for_option_id, for_option_he, against_option_id, against_option_he,
+                                 title_he, source_title_he, subject_he, for_option_id, for_option_he, against_option_id, against_option_he,
                                  method, is_no_confidence, status, source_status_code, present_in, source_updated_at, source_snapshot_id)
                VALUES (%(id)s, %(session)s, %(item)s, %(term)s, %(at)s, %(on)s, %(at)s, %(on)s,
-                       %(ord)s, %(title)s, %(subject)s, %(for_id)s, %(for_he)s, %(against_id)s, %(against_he)s, %(method)s, %(noconf)s,
+                       %(ord)s, %(title)s, %(title)s, %(subject)s, %(for_id)s, %(for_he)s, %(against_id)s, %(against_he)s, %(method)s, %(noconf)s,
                        %(status)s, %(status_code)s, '{knesset_odata_v4}', %(updated)s, %(snap)s)
                ON CONFLICT (knesset_vote_id) DO UPDATE SET session_id = EXCLUDED.session_id, knesset_item_id = EXCLUDED.knesset_item_id,
                  term_number = EXCLUDED.term_number,
@@ -396,7 +396,11 @@ class Loader:
                  occurred_on = CASE WHEN (vote.source_occurred_at, vote.source_occurred_on) IS NOT DISTINCT FROM (EXCLUDED.source_occurred_at, EXCLUDED.source_occurred_on) THEN vote.occurred_on ELSE EXCLUDED.occurred_on END,
                  occurred_basis = CASE WHEN (vote.source_occurred_at, vote.source_occurred_on) IS NOT DISTINCT FROM (EXCLUDED.source_occurred_at, EXCLUDED.source_occurred_on) THEN vote.occurred_basis END,
                  source_occurred_at = EXCLUDED.source_occurred_at, source_occurred_on = EXCLUDED.source_occurred_on,
-                 ordinal = EXCLUDED.ordinal, title_he = EXCLUDED.title_he, subject_he = EXCLUDED.subject_he,
+                 ordinal = EXCLUDED.ordinal,
+                 -- the shown title may be corrected by hand (hkv.ingest.kinds) and is kept while the source's is unchanged
+                 title_he = CASE WHEN vote.source_title_he IS NOT DISTINCT FROM EXCLUDED.source_title_he THEN vote.title_he ELSE EXCLUDED.title_he END,
+                 title_basis = CASE WHEN vote.source_title_he IS NOT DISTINCT FROM EXCLUDED.source_title_he THEN vote.title_basis END,
+                 source_title_he = EXCLUDED.source_title_he, subject_he = EXCLUDED.subject_he,
                  for_option_id = EXCLUDED.for_option_id, for_option_he = EXCLUDED.for_option_he,
                  against_option_id = EXCLUDED.against_option_id, against_option_he = EXCLUDED.against_option_he,
                  method = EXCLUDED.method, is_no_confidence = EXCLUDED.is_no_confidence,
@@ -566,6 +570,8 @@ class Loader:
         with self.run("resolve_affiliations", {"votes": len(vote_ids)}):
             # the day a vote was held, where the source dates it by its sitting: factions are resolved on that day
             moved = dates.derive(self.conn, self.issue, vote_ids)
+            # what a vote decides where the source's question says too little (the vote that installs a government)
+            kinds.derive(self.conn, self.issue, vote_ids)
             vote_ids = sorted(set(vote_ids) | set(moved))
             self.counts["dates_moved"] += len(moved)
             scope = "v.knesset_vote_id = ANY(%(ids)s) AND b.faction_method IN ('unresolved', 'temporal_join')"

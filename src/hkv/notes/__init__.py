@@ -300,7 +300,7 @@ def candidates(conn: psycopg.Connection, limit: int | None = None, retry_failed:
                    SELECT 1 FROM vote_subject vs JOIN vote v ON v.id = vs.vote_id JOIN vote_bloc vb ON vb.vote_id = v.id AND vb.contested
                    LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
                    WHERE vs.bill_id = b.id AND v.status = 'valid'
-                     AND coalesce(k.motion_type, v.motion_type) = 'adopt_bill' AND coalesce(k.stage, v.stage) = 'third'))
+                     AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = 'adopt_bill' AND coalesce(k.stage, v.stage) = 'third'))
              AND (%(retry)s OR NOT EXISTS (SELECT 1 FROM data_issue i WHERE i.issue_type = 'explanation_failed'
                                            AND i.status = 'open' AND i.entity_id = b.id))
            ORDER BY lv.last DESC""" + (" LIMIT %(limit)s" if limit else ""),

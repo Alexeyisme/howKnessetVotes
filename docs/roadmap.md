@@ -1,4 +1,4 @@
-# Roadmap (updated 2026-12-12)
+# Roadmap (updated 2026-12-16)
 
 ## Where we are
 
@@ -140,7 +140,7 @@ Message Batch): debates ~20M input tokens (~$20), reservations ~8M (~$8).
 |---|---|---|---|
 | D1 | **Extend history back to October 2003** (16th–20th Knessets) — *done, Phase 3* | Checked 2026-10-04: OData v4 has **19,152 more votes before 2016-10**, with per-MK ballots back to vote 6 on 2003-10-20. Legacy `Votes.svc` has official totals for the same years. Faction memberships go back to 1948, so the faction at the vote date works. This more than doubles the history. Audit first: some early votes have very few ballots (vote 5000 in 2005: 10 records). The existing backfill and legacy loaders can load it; expect 1.1M+ ballots and a few hours with 5 workers. | M |
 | D2 | **Party lineage across Knessets** ✅: a `party` entity linking per-term factions (Likud 16th…25th, Yesh Atid, joint lists, splits and mergers) | Done as curated `parties.toml`: 31 parties, 219 faction links; a joint list belongs to every member party. Pages `/parties/[slug]` | M |
-| D3 | **Governments and coalition membership** ✅ | Done without a hand-made list: derived from official government posts (`KNS_PersonToPosition` with `GovernmentNum`), plus 7 curated overrides with evidence. All 37 governments | M |
+| D3 | **Governments and coalition membership** ✅ | Done without a hand-made list: derived from official government posts (`KNS_PersonToPosition` with `GovernmentNum`), plus 7 curated overrides with evidence. All 37 governments. *2026-12-16:* the vote that installs a government is a motion type of its own (`confidence`, `hkv.ingest.kinds`: the question "to accept the government's statement" with the title "כינון הממשלה"), among the main votes and on the home page; a visitor had not found the 38th government's vote, which was "other". Each government links its vote (`/governments`, 6 of them: 2013–2026). The source swapped the titles of the 2022 Speaker's election and confidence vote; corrected by hand from their agenda items (`ingest/vote_titles.toml`). **Left:** the confidence vote in the Telegram digest and the feed | M |
 | D4 | **Bill history**: merged bills (`KNS_BillUnion`), initiator changes, committee referral, status changes over time | Status changes are captured from now on through `row_revision`; earlier ones come from vote stages | M |
 | D5 | **Visible change history**: a "data changes" page and API with new votes per update and source corrections (old → new value). `row_revision` already holds 51 vote corrections; the `data_release` diff becomes the changelog | Transparency; lets journalists cite a fixed version | S |
 | D6 | **Official totals after 2021-07** (Votes.svc stopped then) | Check whether the website's vote cards are reachable from the server; otherwise show "official total not published" | S |

@@ -448,7 +448,7 @@ def check(item: Item, out: dict) -> tuple[str | None, list[dict]]:
 
 # -- the job --------------------------------------------------------------------------------------
 
-FINAL_VOTE = "coalesce(k.motion_type, v.motion_type) = 'adopt_bill' AND coalesce(k.stage, v.stage) = 'third'"
+FINAL_VOTE = "coalesce(v.derived_motion, k.motion_type, v.motion_type) = 'adopt_bill' AND coalesce(k.stage, v.stage) = 'third'"
 
 
 # Debates stored before this date were written with one argument list; --redo rewrites those with a side left empty.

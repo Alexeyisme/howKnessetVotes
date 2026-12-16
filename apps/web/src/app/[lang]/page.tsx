@@ -4,7 +4,7 @@ import Link from "@/components/Link";
 import { NewTermNotice } from "@/components/NewTermNotice";
 import { SearchBox } from "@/components/SearchBox";
 import { VoteCard, VoteCards } from "@/components/VoteCard";
-import { getStatus, listTopics, listVotes, termGovernment, type VoteSummary } from "@/lib/api";
+import { getStatus, getVote, listGovernments, listTopics, listVotes, termGovernment, type Government, type VoteSummary } from "@/lib/api";
 import { swornNote } from "@/lib/sworn";
 import { repeatsKind } from "@/lib/voteKinds";
 import { getT } from "@/i18n/server";
@@ -20,6 +20,13 @@ function pick<T>(xs: readonly T[], k: number): T[] {
   return a.slice(0, k);
 }
 
+/** The government in office and the vote that installed it, when the source has that vote. */
+async function confidenceVote(): Promise<{ gov: Government; vote: VoteSummary } | null> {
+  const gov = await listGovernments().then((r) => r.data.find((g) => !g.valid.valid_to), () => undefined);
+  if (!gov?.confidence_vote) return null;
+  return getVote(gov.confidence_vote).then((r) => ({ gov, vote: r.data }), () => null);
+}
+
 // U1: a start page for first-time visitors: one search box for any language, the laws the coalition and opposition
 // fought over (the question a voter asks; before a new Knesset has a government, where its factions split), topics as the way in to "how did my party vote on...", and the sections.
 export default async function Home({ searchParams }: PageProps<"/[lang]">) {
@@ -29,9 +36,9 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
   if (sp.view || sp.cursor) redirect(t.href(`/votes?${new URLSearchParams(sp as Record<string, string>)}`));
   const d = t.d.home;
   const contestedQuery = { stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "5" };
-  const [topics, contested, opposed, status] = await Promise.all([
+  const [topics, contested, opposed, status, current] = await Promise.all([
     listTopics(), listVotes(contestedQuery), listVotes({ factions_opposed: "true", min_cast: "60", limit: "5" }),
-    getStatus().then((r) => r.data, () => null),
+    getStatus().then((r) => r.data, () => null), confidenceVote(),
   ]);
   // a new Knesset before its government: no coalition, so no contested votes; its latest votes where the factions
   // split (no bloc data on the vote date) get a section of their own, which goes away once the government is sworn in
@@ -96,6 +103,17 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
           <Link href="/votes?view=contested">{t.d.votes.filters.contested} →</Link> · <Link href="/votes?view=final">{d.finalAll}</Link>
         </p>
       </section>
+
+      {/* who installed the government in office: the vote a visitor looked for and did not find among the laws */}
+      {current && (
+        <section>
+          <h2 className="section-title">{d.govTitle(current.gov.number)}</h2>
+          <p className="small muted" style={{ marginBottom: 8 }}>{d.govLead(current.gov.prime_minister ? t.person(current.gov.prime_minister) : null)}</p>
+          <VoteCards short>
+            <VoteCard vote={current.vote} compact />
+          </VoteCards>
+        </section>
+      )}
 
       <Follow />
 

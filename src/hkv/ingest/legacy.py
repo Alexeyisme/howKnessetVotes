@@ -190,15 +190,19 @@ class LegacyLoader:
             self.conn.execute(
                 """INSERT INTO vote (knesset_vote_id, session_id, knesset_item_id, term_number, occurred_at, occurred_on,
                                      source_occurred_at, source_occurred_on, ordinal,
-                                     title_he, method, motion_type, stage, legacy_item_he, status, present_in, source_snapshot_id)
+                                     title_he, source_title_he, method, motion_type, stage, legacy_item_he, status, present_in, source_snapshot_id)
                    VALUES (%(id)s, %(session)s, %(item)s, %(term)s,
                            CASE WHEN %(at)s::text IS NULL THEN NULL ELSE (%(at)s::timestamp AT TIME ZONE 'Asia/Jerusalem') END,
                            %(on)s,
                            CASE WHEN %(at)s::text IS NULL THEN NULL ELSE (%(at)s::timestamp AT TIME ZONE 'Asia/Jerusalem') END,
-                           %(on)s, %(ord)s, %(title)s, %(method)s, %(motion)s, %(stage)s, %(item_he)s, 'valid', '{knesset_votes_legacy}', %(snap)s)
+                           %(on)s, %(ord)s, %(title)s, %(title)s, %(method)s, %(motion)s, %(stage)s, %(item_he)s, 'valid', '{knesset_votes_legacy}', %(snap)s)
                    ON CONFLICT (knesset_vote_id) DO UPDATE SET
                      motion_type = EXCLUDED.motion_type, stage = EXCLUDED.stage, legacy_item_he = EXCLUDED.legacy_item_he,
-                     title_he = CASE WHEN 'knesset_odata_v4' = ANY(vote.present_in) THEN vote.title_he ELSE EXCLUDED.title_he END,
+                     title_he = CASE WHEN 'knesset_odata_v4' = ANY(vote.present_in) OR vote.source_title_he IS NOT DISTINCT FROM EXCLUDED.source_title_he
+                                     THEN vote.title_he ELSE EXCLUDED.title_he END,
+                     title_basis = CASE WHEN 'knesset_odata_v4' = ANY(vote.present_in) OR vote.source_title_he IS NOT DISTINCT FROM EXCLUDED.source_title_he
+                                        THEN vote.title_basis END,
+                     source_title_he = CASE WHEN 'knesset_odata_v4' = ANY(vote.present_in) THEN vote.source_title_he ELSE EXCLUDED.source_title_he END,
                      present_in = ARRAY(SELECT DISTINCT unnest(vote.present_in || EXCLUDED.present_in) ORDER BY 1)""",
                 {"id": h["vote_id"], "session": session, "item": int(h["sess_item_id"]), "term": h["knesset_num"], "at": at,
                  "on": h["vote_date"][:10], "ord": h["vote_nbr_in_sess"], "title": clean_title(h["sess_item_dscr"]),

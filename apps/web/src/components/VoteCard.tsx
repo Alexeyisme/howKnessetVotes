@@ -15,7 +15,7 @@ const PLENUM = 120;
 
 // kinds whose explanation the card repeats: agenda motions and summary resolutions are thousands of votes with the
 // same text, and their titles already say what they are (the vote page still explains them)
-const CARD_KINDS: VoteKind[] = ["speaker", "deputies", "arrangements", "arrangementsProposal", "continuity", "government"];
+const CARD_KINDS: VoteKind[] = ["confidence", "speaker", "deputies", "arrangements", "arrangementsProposal", "continuity", "government"];
 
 /** One vote as a card: the outcome in words first (a Speaker's election held as several votes has no outcome of its own: lib/voteKinds.ts), the Hebrew title second, then one bar for the whole plenum (so a
  *  5:0 vote is visibly a low-turnout vote), when the blocs differed the coalition/opposition line (with no government yet, how many factions were on each side), when whole factions cast no vote how many did, and on final votes the

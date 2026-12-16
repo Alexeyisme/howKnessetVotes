@@ -8,6 +8,11 @@ type Text = { title: string; text: string; source: string };
 
 const TEXTS: Record<Locale, Record<VoteKind, Text>> = {
   ru: {
+    confidence: {
+      title: "Утверждение правительства",
+      text: "Сформированное правительство представляется Кнессету: объявляет основные направления своей политики, свой состав и распределение обязанностей между министрами — и просит выразить ему доверие. Правительство считается сформированным, когда Кнессет выразил ему доверие, и с этого момента министры вступают в должность. Голосуют за то, чтобы принять заявление правительства (или премьер-министра); решение принимается большинством участвующих в голосовании, воздержавшиеся не учитываются (Основной закон: Кнессет, §25).",
+      source: "Основной закон: правительство, §13(ד)",
+    },
     speaker: {
       title: "Выборы председателя Кнессета",
       text: "Кнессет избирает председателя из числа своих депутатов. Пока председатель не избран, его обязанности исполняет прежний председатель, если он снова избран в Кнессет.",
@@ -50,6 +55,11 @@ const TEXTS: Record<Locale, Record<VoteKind, Text>> = {
     },
   },
   en: {
+    confidence: {
+      title: "Approving a government",
+      text: "Once formed, a government presents itself to the Knesset, announces the basic lines of its policy, its composition and the division of duties between the ministers, and asks for an expression of confidence. The government is constituted when the Knesset expresses confidence in it, and from that moment the ministers take office. The vote is on accepting the government's (or the Prime Minister's) statement; it is decided by a majority of those taking part in the vote, abstentions not counted (Basic Law: The Knesset, §25).",
+      source: "Basic Law: The Government, §13(d)",
+    },
     speaker: {
       title: "Election of the Speaker of the Knesset",
       text: "The Knesset elects its Speaker from among its members. Until then, the outgoing Speaker stays in office if re-elected to the Knesset.",
@@ -92,6 +102,11 @@ const TEXTS: Record<Locale, Record<VoteKind, Text>> = {
     },
   },
   he: {
+    confidence: {
+      title: "הבעת אמון בממשלה",
+      text: "משהורכבה הממשלה היא מתייצבת לפני הכנסת, מודיעה על קווי היסוד של מדיניותה, על הרכבה ועל חלוקת התפקידים בין השרים, ומבקשת הבעת אמון. הממשלה נכונה משהביעה בה הכנסת אמון, ומאותה שעה נכנסים השרים לכהונתם. ההצבעה היא על קבלת הודעת הממשלה (או ראש הממשלה); ההחלטה מתקבלת ברוב המשתתפים בהצבעה, והנמנעים אינם באים בחשבון (חוק-יסוד: הכנסת, סעיף 25).",
+      source: "חוק-יסוד: הממשלה, סעיף 13(ד)",
+    },
     speaker: {
       title: "בחירת יושב ראש הכנסת",
       text: "הכנסת בוחרת מבין חבריה יושב ראש. עד לבחירתו ממשיך לכהן יושב ראש הכנסת היוצאת, אם שב ונבחר לכנסת.",
@@ -134,6 +149,11 @@ const TEXTS: Record<Locale, Record<VoteKind, Text>> = {
     },
   },
   ar: {
+    confidence: {
+      title: "منح الثقة للحكومة",
+      text: "بعد تشكيل الحكومة تمثل أمام الكنيست، وتعلن الخطوط الأساسية لسياستها وتشكيلتها وتوزيع المهام بين الوزراء، وتطلب منحها الثقة. وتُعدّ الحكومة قائمة متى أعرب الكنيست عن ثقته بها، ومن تلك اللحظة يتولى الوزراء مناصبهم. التصويت على قبول بيان الحكومة (أو رئيس الحكومة)؛ ويُتخذ القرار بأغلبية المشاركين في التصويت، ولا يُحتسب الممتنعون (قانون أساس: الكنيست، البند 25).",
+      source: "قانون أساس: الحكومة، البند 13(د)",
+    },
     speaker: {
       title: "انتخاب رئيس الكنيست",
       text: "ينتخب الكنيست رئيسه من بين أعضائه. وإلى أن يُنتخب، يواصل رئيس الكنيست السابق مهامه إذا أعيد انتخابه للكنيست.",

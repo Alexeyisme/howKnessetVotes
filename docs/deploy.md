@@ -144,6 +144,10 @@ sudo systemd-run --unit=hkv-coalition --uid=deploy --gid=deploy --working-direct
 - `hkv dates` re-derives, for every vote, the day it was held where the Knesset dates it by its sitting
   (`src/hkv/ingest/dates.py`, migration 0024; ~30 s) and resolves factions again for the votes that moved. Every
   update does this for the sittings it loads; run it once after deploying a change to the rules, then `hkv coalition`.
+- `hkv kinds` re-derives, for every vote, the vote that installs a government (motion type `confidence`) and applies
+  the titles corrected by hand in `src/hkv/ingest/vote_titles.toml` (`src/hkv/ingest/kinds.py`, migration 0025; a few
+  seconds). Every update does this for the votes it loads; run it once after deploying a change to the rules or to
+  that file. A changed Hebrew title is translated by the next update.
 
 Bill texts (roadmap L7) — descriptions from explanatory notes, plenum debates and reservations of contested final votes,
 then their translations. Each step sends its backlog as one Message Batch (half price; waits for the results, usually

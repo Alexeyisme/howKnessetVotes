@@ -28,8 +28,11 @@ LISTED_FACTION = """(EXISTS (SELECT 1 FROM ballot b WHERE b.faction_id = f.id)
     OR (f.term_number = (SELECT max(number) FROM knesset_term) AND EXISTS (SELECT 1 FROM faction_membership fm WHERE fm.faction_id = f.id)))"""
 
 Stage = Literal["preliminary", "first", "second", "third", "not_applicable", "unknown"]
-MotionType = Literal["adopt_bill", "reject_bill", "adopt_section", "reservation", "no_confidence", "agenda",
+MotionType = Literal["adopt_bill", "reject_bill", "adopt_section", "reservation", "no_confidence", "confidence", "agenda",
                      "secondary_legislation", "procedural", "other", "unknown"]
+# what most readers mean by "how did they vote": bills as a whole, no-confidence motions and the vote that installs a
+# government; the default scope of comparisons (the web's "main" view lists the same)
+MAIN_MOTIONS: list[str] = ["adopt_bill", "no_confidence", "confidence"]
 
 
 # -- response models (the OpenAPI contract) --------------------------------------------------------
@@ -166,6 +169,9 @@ class VoteDetail(VoteSummary):
     occurred_basis: Literal["ballot_times", "sitting_order"] | None = None
     source_occurred_on: dt.date | None = None
     source_occurred_at: dt.datetime | None = None
+    # the source gives this vote another vote's title; title_he is corrected by hand (hkv.ingest.kinds), null otherwise
+    title_basis: Literal["curated"] | None = None
+    source_title_he: str | None = None
 
 
 class Ballot(PersonNames, BallotFactionNames):
@@ -234,7 +240,7 @@ def _side(column: str) -> str:
 VOTE_SELECT = f"""
     SELECT v.knesset_vote_id AS id, v.occurred_on, v.occurred_at, v.term_number, v.title_he, v.subject_he,
            coalesce(v.for_option_he, v.legacy_item_he) AS for_option_he,
-           coalesce(k.motion_type, v.motion_type) AS motion_type, coalesce(k.stage, v.stage) AS stage, v.method, v.status,
+           coalesce(v.derived_motion, k.motion_type, v.motion_type) AS motion_type, coalesce(k.stage, v.stage) AS stage, v.method, v.status,
            coalesce((SELECT json_agg(json_build_object('id', b.knesset_bill_id, 'title_he', b.title_he, 'topics', array(
                          SELECT t.slug FROM bill_topic bt JOIN topic t ON t.id = bt.topic_id
                          WHERE bt.bill_id = b.id AND bt.review_state <> 'rejected' ORDER BY t.sort)) ORDER BY b.knesset_bill_id)

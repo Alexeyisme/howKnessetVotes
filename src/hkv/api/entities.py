@@ -11,7 +11,7 @@ from typing import Annotated, ClassVar, Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from hkv.api.common import (LISTED_FACTION, LISTED_PERSON, VOTE_SELECT, BillRef, Conn, DebateSides, Meta, MotionType, Stage, VoteSummary, attach_about, attach_sides,
+from hkv.api.common import (LISTED_FACTION, LISTED_PERSON, MAIN_MOTIONS, VOTE_SELECT, BillRef, Conn, DebateSides, Meta, MotionType, Stage, VoteSummary, attach_about, attach_sides,
                             debate_sides, translated_title_match, vote_summary)
 from hkv.api.names import (BallotFactionNames, ExplanationTranslations, FactionNames, PersonNames, ProseText, SummaryTranslations,
                            TitleTranslations, TopicLabels, with_names)
@@ -182,6 +182,7 @@ class Government(BaseModel):
     term: int | None
     valid: Interval
     prime_minister: "GovernmentPerson | None"
+    confidence_vote: int | None = None  # the vote that installed it (motion_type 'confidence'), when the source has it
 
 
 class GovernmentPerson(PersonNames):
@@ -587,7 +588,7 @@ def member_posts(conn, pid, term: int) -> list[GovernmentPost]:
 
 # The votes of a Knesset a reader asks about first: final votes on a bill where the coalition and the opposition
 # majorities differed, or - held with no government (a new Knesset) - where factions were on opposite sides.
-KEY_VOTE = """coalesce(k.stage, v.stage) = 'third' AND coalesce(k.motion_type, v.motion_type) = 'adopt_bill'
+KEY_VOTE = """coalesce(k.stage, v.stage) = 'third' AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = 'adopt_bill'
               AND (vb.contested OR (vb.vote_id IS NULL AND vf.opposed))"""
 
 
@@ -665,7 +666,7 @@ def member_votes(member_id: int, conn: Conn, date_from: dt.date | None = None, d
     if stage:
         where.append("coalesce(k.stage, v.stage) = ANY(%(stage)s)"); params["stage"] = stage
     if motion_type:
-        where.append("coalesce(k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
+        where.append("coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
     if cursor:
         c_on, c_id = decode_cursor(cursor)
         where.append("(v.occurred_on, v.knesset_vote_id) < (%(c_on)s::date, %(c_id)s)"); params.update(c_on=c_on, c_id=c_id)
@@ -772,15 +773,15 @@ def compare_members(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | N
                     contested: Contested = False, min_cast: MinCast = None,
                     limit: Annotated[int, Query(ge=1, le=100)] = DIFF_LIMIT, cursor: str | None = None):
     """Two MKs on the votes both cast: agreement rate and the votes where they chose differently.
-    Default scope: votes on bills as a whole and no-confidence motions, any stage."""
+    Default scope: votes on bills as a whole, no-confidence motions and votes installing a government, any stage."""
     pa, pb = person_id(conn, a), person_id(conn, b)
-    stages, motions = stage or [], motion_type or ["adopt_bill", "no_confidence"]
+    stages, motions = stage or [], motion_type or MAIN_MOTIONS
     rows = conn.execute(
         f"""SELECT v.knesset_vote_id AS vid, v.occurred_on, x.choice AS a, y.choice AS b
            FROM ballot x JOIN ballot y ON y.vote_id = x.vote_id AND y.person_id = %(pb)s JOIN vote v ON v.id = x.vote_id
            LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
            WHERE x.person_id = %(pa)s AND x.choice IS NOT NULL AND y.choice IS NOT NULL
-             AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(k.motion_type, v.motion_type) = ANY(%(motions)s)
+             AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motions)s)
              {COMPARE_FILTERS}
            ORDER BY v.occurred_on DESC, v.knesset_vote_id DESC""",
         {"pa": pa, "pb": pb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast}).fetchall()
@@ -796,9 +797,10 @@ def compare_factions(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | 
                      contested: Contested = False, min_cast: MinCast = None,
                      limit: Annotated[int, Query(ge=1, le=100)] = DIFF_LIMIT, cursor: str | None = None):
     """Two factions on the votes where each had a strict majority among its casting members: agreement rate and the
-    votes where the majorities differed. Default scope: votes on bills as a whole and no-confidence motions."""
+    votes where the majorities differed. Default scope: votes on bills as a whole, no-confidence motions and votes
+    installing a government."""
     fa, fb = faction_pk(conn, a)["pk"], faction_pk(conn, b)["pk"]
-    stages, motions = stage or [], motion_type or ["adopt_bill", "no_confidence"]
+    stages, motions = stage or [], motion_type or MAIN_MOTIONS
     rows = conn.execute(
         f"""WITH per AS (
                SELECT vote_id, faction_id, count(*) FILTER (WHERE choice = 'for') f, count(*) FILTER (WHERE choice = 'against') a,
@@ -812,7 +814,7 @@ def compare_factions(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | 
            FROM maj x JOIN maj y ON y.vote_id = x.vote_id AND y.faction_id = %(fb)s JOIN vote v ON v.id = x.vote_id
            LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
            WHERE x.faction_id = %(fa)s AND x.m IS NOT NULL AND y.m IS NOT NULL
-             AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(k.motion_type, v.motion_type) = ANY(%(motions)s)
+             AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motions)s)
              {COMPARE_FILTERS}
            ORDER BY v.occurred_on DESC, v.knesset_vote_id DESC""",
         {"fa": fa, "fb": fb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast}).fetchall()
@@ -940,7 +942,7 @@ def faction_votes(faction_id: int, conn: Conn, stage: Annotated[list[Stage] | No
     if stage:
         where.append("coalesce(k.stage, v.stage) = ANY(%(stage)s)"); params["stage"] = stage
     if motion_type:
-        where.append("coalesce(k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
+        where.append("coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
     if cursor:
         c_on, c_id = decode_cursor(cursor)
         where.append("(v.occurred_on, v.knesset_vote_id) < (%(c_on)s::date, %(c_id)s)"); params.update(c_on=c_on, c_id=c_id)
@@ -1165,10 +1167,15 @@ def party_summary(conn, p: dict) -> PartySummary:
 def list_governments(conn: Conn):
     """Governments (derived from official government posts), newest first."""
     rows = conn.execute(
+        # the vote that installed it: a government's first posts start on the day of that vote (a few days of slack)
         """SELECT g.number, g.term_number, lower(g.valid) AS valid_from, upper(g.valid) AS valid_to, p.knesset_person_id,
-                  p.first_name_he || ' ' || p.last_name_he AS pm_he
+                  p.first_name_he || ' ' || p.last_name_he AS pm_he,
+                  (SELECT v.knesset_vote_id FROM vote v WHERE v.derived_motion = 'confidence' AND v.status = 'valid'
+                     AND v.occurred_on BETWEEN lower(g.valid) - 3 AND lower(g.valid) + 3
+                   ORDER BY abs(v.occurred_on - lower(g.valid)), v.knesset_vote_id DESC LIMIT 1) AS confidence_vote
            FROM government g LEFT JOIN person p ON p.id = g.prime_minister_person_id ORDER BY g.number DESC""").fetchall()
     return {"data": [Government(number=r["number"], term=r["term_number"], valid=Interval(valid_from=r["valid_from"], valid_to=r["valid_to"]),
-                                prime_minister=GovernmentPerson(id=r["knesset_person_id"], name_he=r["pm_he"]) if r["knesset_person_id"] else None)
+                                prime_minister=GovernmentPerson(id=r["knesset_person_id"], name_he=r["pm_he"]) if r["knesset_person_id"] else None,
+                                confidence_vote=r["confidence_vote"])
                      for r in rows],
             "meta": Meta(filters={}, note="Derived from KNS_PersonToPosition: a government runs from its first post to the next government's first post.")}

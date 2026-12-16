@@ -1,0 +1,19 @@
+# Titles the source gives the wrong vote, corrected on the site by hkv.ingest.kinds (migration 0025). An entry applies
+# while the source still has `source_title_he` for that vote; the source's title stays in vote.source_title_he, the vote
+# page says what it was, and each correction is an open data_issue (vote_title_curated) until the source changes it.
+# Every entry needs `evidence`: where the right title comes from.
+
+# 29 Dec 2022, sitting 2198735: the Speaker's election and the confidence vote in the 37th government swapped titles.
+# The agenda items of the sitting (KNS_PlmSessionItem) are 1 "כינון הממשלה - דיון" (2198737), 2 "בחירת יושב ראש
+# הכנסת ה-25" (2198985), 3 "הצבעה על כינון הממשלה" (2198760), 4 the ministers' declaration of allegiance (2198739).
+[[vote]]
+id = 37888
+source_title_he = "כינון הממשלה - דיון"
+title_he = "בחירת יושב ראש הכנסת ה-25"
+evidence = "KNS_PlenumVote 37888 has ItemID 2198985, the agenda item 'בחירת יושב ראש הכנסת ה-25' (KNS_PlmSessionItem of sitting 2198735), and the question 'לאשר את ההצעה' (ForOptionID 38), not a statement of the government; it is the sitting's first vote (16:07), before the vote on the government (16:25). Checked 2026-12-16."
+
+[[vote]]
+id = 37889
+source_title_he = "בחירת יושב ראש הכנסת"
+title_he = "הצבעה על כינון הממשלה"
+evidence = "KNS_PlenumVote 37889 has ItemID 2198760, the agenda item 'הצבעה על כינון הממשלה' (KNS_PlmSessionItem of sitting 2198735), and the question 'לקבל את הודעת ראש הממשלה' (ForOptionID 26), as in the votes on the 33rd and 38th governments; 63 for, 54 against: https://main.knesset.gov.il/Activity/plenum/Votes/Pages/vote.aspx?voteId=37889. Checked 2026-12-16."

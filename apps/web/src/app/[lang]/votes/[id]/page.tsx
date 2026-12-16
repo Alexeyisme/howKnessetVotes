@@ -197,11 +197,20 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
               : d.datedBy.sitting_order(t.date(vote.source_occurred_on), t.date(vote.occurred_on))}
           </p>
         )}
+        {vote.title_basis && vote.source_title_he && (
+          <p className="small muted">
+            {/* the source's title on a line of its own: Hebrew wrapped inside a sentence in another script reads out of order */}
+            {d.titledBy}
+            <span className="he" lang="he" dir="rtl" style={{ display: "block" }}>{bidiSafe(vote.source_title_he)}</span>
+            {d.titledByWhy}
+          </p>
+        )}
         <div className={styles.badges}>
           {/* "outside the readings" and "other decision" say nothing: the kind of vote does, where it is known */}
           {vote.stage && vote.stage !== "not_applicable" && <span className="badge">{t.d.stage[vote.stage]}</span>}
           {vote.motion_type && vote.motion_type !== "other" && <span className="badge">{t.d.motion[vote.motion_type]}</span>}
-          {kindText && <span className="badge">{kindText.title}</span>}
+          {/* the motion's badge already says it for a vote on a government */}
+          {kindText && kind !== "confidence" && <span className="badge">{kindText.title}</span>}
           <span className="badge">{t.d.methodBadge(t.d.method[vote.method] ?? vote.method)}</span>
           {vote.status !== "valid" && <span className="badge">{d.status(vote.status)}</span>}
         </div>

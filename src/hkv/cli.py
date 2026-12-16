@@ -100,6 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     nw.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
     da = sub.add_parser("dates", help="every vote: the day it was held where the source dates it by its sitting (hkv.ingest.dates)")
     da.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
+    ki = sub.add_parser("kinds", help="every vote: the vote that installs a government, and titles corrected by hand (hkv.ingest.kinds)")
+    ki.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
     st = sub.add_parser("status", help="load coverage per year and backfill worker liveness")
     st.add_argument("--log", type=Path, default=Path("logs/backfill.log"))
     st.add_argument("--db", default=os.environ.get("DATABASE_URL", DEFAULT_DB))
@@ -193,6 +195,14 @@ def main(argv: list[str] | None = None) -> int:
                 loader.resolve_affiliations(moved)
             n = conn.execute("SELECT occurred_basis, count(*) FROM vote WHERE occurred_basis IS NOT NULL GROUP BY 1").fetchall()
         print(f"shown dates: {dict(n)}; moved to another day: {moved}; run `hkv coalition` for the coalition per vote")
+        return 0
+    if args.cmd == "kinds":
+        from hkv.ingest import kinds
+        with psycopg.connect(args.db) as conn:
+            loader = Loader(conn, ODataClient(raw_dir=RAW_DIR))  # no source request: derived from stored votes
+            changed = kinds.derive(conn, loader.issue)
+            n = conn.execute("SELECT derived_motion, count(*) FROM vote WHERE derived_motion IS NOT NULL GROUP BY 1").fetchall()
+        print(f"changed: {changed}; derived motions: {dict(n)}")
         return 0
     if args.cmd == "coalition":
         import logging

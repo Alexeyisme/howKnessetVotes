@@ -73,7 +73,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         if stage:
             where.append("coalesce(k.stage, v.stage) = ANY(%(stage)s)"); params["stage"] = stage
         if motion_type:
-            where.append("coalesce(k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
+            where.append("coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motion)s)"); params["motion"] = motion_type
         if bill:
             where.append("EXISTS (SELECT 1 FROM vote_subject s JOIN bill b ON b.id = s.bill_id WHERE s.vote_id = v.id AND b.knesset_bill_id = ANY(%(bill)s))")
             params["bill"] = bill
@@ -145,7 +145,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                       count(*) FILTER (WHERE b.choice = 'abstain') AS ab
                FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE v.knesset_vote_id = %s AND b.counted_in_official_total IS NOT FALSE""",
             (vote_id,)).fetchone()
-        dated = conn.execute("SELECT occurred_basis, source_occurred_on, source_occurred_at FROM vote WHERE knesset_vote_id = %s",
+        dated = conn.execute("""SELECT occurred_basis, source_occurred_on, source_occurred_at, title_basis, source_title_he
+                                FROM vote WHERE knesset_vote_id = %s""",
                              (vote_id,)).fetchone()
         return {
             "data": VoteDetail(
@@ -153,6 +154,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 occurred_basis=dated["occurred_basis"],
                 source_occurred_on=dated["source_occurred_on"] if dated["occurred_basis"] else None,
                 source_occurred_at=dated["source_occurred_at"] if dated["occurred_basis"] else None,
+                title_basis=dated["title_basis"],
+                source_title_he=dated["source_title_he"] if dated["title_basis"] else None,
                 official_totals=official,
                 totals_match=None if official is None else (counted["f"], counted["a"], counted["ab"]) == (official.for_, official.against, official.abstain),
                 excluded_from_official_total=conn.execute(

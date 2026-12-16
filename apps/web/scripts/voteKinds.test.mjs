@@ -21,6 +21,13 @@ test('continuity, government decisions and agenda motions', () => {
   assert.equal(v('הבנות ג\'נבה', 'לקבל את הצעת סיכום הדיון', 'agenda'), 'agendaSummary');
 });
 
+test('the vote that installs a government: by the motion type the API derives, before its title names the duties of ministers', () => {
+  const title = 'כינון הממשלה - הודעת הממשלה על קווי היסוד של מדיניותה, על הרכבה ועל חלוקת התפקידים בין השרים - דיון והצבעה';
+  assert.equal(v(title, 'לקבל את הודעת ראש הממשלה', 'confidence'), 'confidence');
+  assert.equal(v('כינון הממשלה', 'לקבל את הודעת ראש הממשלה', 'confidence'), 'confidence');
+  assert.equal(v(title, 'לקבל את הודעת ראש הממשלה', 'other'), 'government');   // as before, where the API has not derived it
+});
+
 test('anything else gets no explanation rather than a guess', () => {
   assert.equal(v('הודעת הממשלה על פעילותה'), null);         // a government notice that needs no approval under §15 or §31
   assert.equal(v('הצעת ועדת הכנסת לתיקון סעיפים 34א\', 36א\' לתקנון הכנסת', 'לקבל את הצעת ועדת הכנסת', 'procedural'), null);

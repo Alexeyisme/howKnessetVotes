@@ -8,7 +8,7 @@ const API_URL = process.env.HKV_API_URL ?? "http://127.0.0.1:8000";
 
 export type Stage = "preliminary" | "first" | "second" | "third" | "not_applicable" | "unknown";
 export type MotionType =
-  | "adopt_bill" | "reject_bill" | "adopt_section" | "reservation" | "no_confidence"
+  | "adopt_bill" | "reject_bill" | "adopt_section" | "reservation" | "no_confidence" | "confidence"
   | "agenda" | "secondary_legislation" | "procedural" | "other" | "unknown";
 export type Choice = "for" | "against" | "abstain";
 export type Majority = Choice | "mixed" | "none";
@@ -87,6 +87,9 @@ export interface VoteDetail extends VoteSummary {
   occurred_basis?: "ballot_times" | "sitting_order" | null;
   source_occurred_on?: string | null;
   source_occurred_at?: string | null;
+  /** the source gives this vote another vote's title; title_he is corrected by hand (hkv.ingest.kinds) */
+  title_basis?: "curated" | null;
+  source_title_he?: string | null;
 }
 
 export interface Ballot extends PersonNames {
@@ -218,7 +221,11 @@ export interface FactionDetail extends FactionSummary {
 }
 
 export interface PartySummary extends PartyRef { terms: number[]; factions: FactionSummary[] }
-export interface Government { number: number; term: number | null; valid: Interval; prime_minister: (PersonNames & { id: number }) | null }
+export interface Government {
+  number: number; term: number | null; valid: Interval; prime_minister: (PersonNames & { id: number }) | null;
+  /** the vote that installed it, when the source has it */
+  confidence_vote?: number | null;
+}
 
 export interface FactionVote {
   vote: VoteSummary;

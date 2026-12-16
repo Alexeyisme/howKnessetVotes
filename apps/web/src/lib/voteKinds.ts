@@ -1,14 +1,17 @@
 // Kinds of votes that are not on a bill, recognised by the Hebrew title, the question or the motion type, so the vote
 // page can say what such a vote decides (texts: i18n/content/voteKinds.tsx). Every kind rests on the law or the Rules
 // of Procedure it links to; a vote that matches no pattern gets no explanation rather than a guess. Order matters: the
-// first match wins (the Speaker's election is often "the Arrangements Committee's proposal").
+// first match wins (the Speaker's election is often "the Arrangements Committee's proposal"; the vote on a government
+// names the division of duties between ministers, like a later government decision).
 
-export type VoteKind = "speaker" | "deputies" | "arrangements" | "arrangementsProposal" | "continuity" | "government"
+export type VoteKind = "confidence" | "speaker" | "deputies" | "arrangements" | "arrangementsProposal" | "continuity" | "government"
   | "agendaSummary" | "agenda";
 
 type Vote = { title_he: string; question_he?: string | null; motion_type?: string | null };
 
 const KINDS: [VoteKind, (title: string, question: string, motion: string) => boolean][] = [
+  // recognised by the API (hkv.ingest.kinds): the title and the question "to accept the government's statement"
+  ["confidence", (_t, _q, m) => m === "confidence"],
   ["speaker", (t) => /בחירת (יושב|יושבת)[\s-]ראש הכנסת|בחירת יו"ר הכנסת/.test(t)],
   ["deputies", (t) => /סגנים (זמניים )?ל(יושב|יושבת)[\s-]ראש הכנסת/.test(t)],
   ["arrangements", (t, q) => /(בחירת|הרכב) ה?וו?עדה המסדרת/.test(`${t} ${q}`)],
@@ -31,6 +34,7 @@ const RULES = "https://m.knesset.gov.il/Activity/Documents/RulesOfProcedure.pdf"
 /** The source each explanation rests on: the law's section on Wikisource (it has an anchor per section), or the
  *  Knesset's own Rules of Procedure. */
 export const KIND_SOURCE: Record<VoteKind, string> = {
+  confidence: `${WIKISOURCE}חוק-יסוד:_הממשלה#סעיף_13`,
   speaker: `${WIKISOURCE}חוק-יסוד:_הכנסת#סעיף_20`,
   deputies: `${WIKISOURCE}חוק-יסוד:_הכנסת#סעיף_20`,
   arrangements: `${WIKISOURCE}חוק_הכנסת#סעיף_2א`,

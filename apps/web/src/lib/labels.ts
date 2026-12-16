@@ -16,10 +16,11 @@ export function fold(s: string): string {
     .replace(/ى/g, "ي").replace(/ؤ/g, "و").replace(/ئ/g, "ي");
 }
 
-// Only votes on a bill as a whole and no-confidence motions: what most readers mean by "how did they vote".
-export const MAIN_MOTIONS: MotionType[] = ["adopt_bill", "no_confidence"];
+// Only votes on a bill as a whole, no-confidence motions and the vote that installs a government: what most readers
+// mean by "how did they vote" (the API's MAIN_MOTIONS, the default scope of comparisons).
+export const MAIN_MOTIONS: MotionType[] = ["adopt_bill", "no_confidence", "confidence"];
 // a record so that a new motion type fails the build until it is listed here
-const MOTIONS: Record<MotionType, true> = { adopt_bill: true, reject_bill: true, adopt_section: true, reservation: true, no_confidence: true,
+const MOTIONS: Record<MotionType, true> = { adopt_bill: true, reject_bill: true, adopt_section: true, reservation: true, no_confidence: true, confidence: true,
   agenda: true, secondary_legislation: true, procedural: true, other: true, unknown: true };
 export const ALL_MOTIONS = Object.keys(MOTIONS) as MotionType[];
 
@@ -45,7 +46,8 @@ export function partialTurnout(v: Pick<VoteSummary, "roll_call" | "faction_sides
 type VerdictInput = Pick<VoteSummary, "motion_type" | "stage" | "roll_call"> & { official_totals?: { is_accepted: boolean | null } | null };
 
 /** One-line outcome in plain words. Official result when published (votes up to 2021-07), otherwise derived from the
- *  roll call: simple majority of for over against (a tie is not adopted); no-confidence needs 61 votes for. */
+ *  roll call: simple majority of for over against (a tie is not adopted; a government too needs no more than that);
+ *  no-confidence needs 61 votes for. */
 export function verdict(v: VerdictInput, t: T): { text: string; accepted: boolean; derived: boolean } | null {
   const rc = v.roll_call;
   let accepted: boolean | null = v.official_totals?.is_accepted ?? null;
