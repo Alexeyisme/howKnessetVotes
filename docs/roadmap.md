@@ -1,4 +1,19 @@
-# Roadmap (updated 2026-12-16)
+# Roadmap (updated 2026-12-24)
+
+## Development priorities agreed 2026-12-24
+
+These priorities guide the next releases. The original phases below record earlier planning.
+
+| Priority | Scope | Acceptance criteria |
+|---|---|---|
+| P0 · Historical exploration and participation | R1 · Knesset selector | Select a term by number and dates, share the URL, change language and navigate across votes, bills, factions and MKs without losing scope. Clear the selection to restore page defaults. |
+| P0 | R3 · Historical comparison | Choose the term before the pair. Both the agreement denominator and differences use only that term. |
+| P0 | R4 · Vote filters | Combine term, inclusive dates, title and view. Show the total before pagination and preserve filters on earlier pages. |
+| P0 | R5 · Participation | Use the roster on the vote date for faction seat counts and identify MKs with no record. Distinguish abstention, present without voting and missing records. Never infer absence from a missing ballot. |
+| P1 | R6, R9, R11 | Party comparison matrix by topic, quiz questions that distinguish parties within a bloc, and individual MK tracking. |
+| P2 | Sharing and open data | Shareable images, filtered CSV exports and downloadable datasets. |
+
+**In progress:** R1, R3 and R4. R5 already lists factions without records. Individual records and seat denominators remain open.
 
 ## Where we are
 
@@ -162,7 +177,7 @@ Message Batch): debates ~20M input tokens (~$20), reservations ~8M (~$8).
 | O8 ✅ | **Knesset geo-block** (2026-10-05): updates reach the Knesset through an SSH tunnel to a $4/month proxy server in Israel (Kamatera), which relays only to `knesset.gov.il` ([knesset-proxy.md](knesset-proxy.md)). In a recess the 2-hourly runs skip reference data (about 1,200 instead of 3,900 requests a week) | S |
 | O9 ✅ | **Capacity** (2026-10-09): load tests showed one Next.js process with no HTML cache saturating at ~25–38 req/s (crawlers already sent ~14) and the site staying down for minutes after an overload. Now an nginx HTML micro-cache with two Next.js processes, API load shedding (`--limit-concurrency`) and a `robots.txt`: a shared link holds 80 req/s without errors (300 with a warm cache), crawler pages still ~25 req/s, recovery in seconds ([deploy.md](deploy.md#capacity); the kit to rerun the tests is in `infra/loadtest`). The same day the server went from CPX22 to CPX32 (4 vCPU, 8 GB). Next: a Cloudflare rate limit for the ShapBot crawler (57% of requests), a load test of the CPX32, and a precomputed per-vote faction tally (member statistics are most of the database time) | S |
 
-## Proposed order
+## Original phase order
 
 | Phase | Content | Outcome |
 |---|---|---|
