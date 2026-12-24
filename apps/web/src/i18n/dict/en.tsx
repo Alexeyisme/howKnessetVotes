@@ -147,6 +147,7 @@ export const en: Dict = {
     ],
   },
   votes: {
+    titleQuery: "Hebrew title (2+ characters)", fromDate: "From", toDate: "To", reset: "Clear filters", invalidRange: "Start date must be on or before end date.",
     title: "Plenum votes",
     filtersLabel: "Which votes to show",
     onDay: (date) => `Votes on ${date}`,

@@ -154,6 +154,7 @@ export const ru = {
     ],
   },
   votes: {
+    titleQuery: "Название на иврите (от 2 символов)", fromDate: "С", toDate: "По", reset: "Сбросить фильтры", invalidRange: "Дата начала должна быть не позже даты окончания.",
     title: "Голосования в пленуме",
     filtersLabel: "Какие голосования показать",
     onDay: (date: string) => `Голосования ${date}`,

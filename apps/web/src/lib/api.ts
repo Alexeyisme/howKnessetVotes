@@ -143,7 +143,7 @@ export function listVotes(params: Record<string, string | string[] | undefined>)
   for (const [k, v] of Object.entries(params)) {
     for (const item of Array.isArray(v) ? v : v ? [v] : []) qs.append(k, item);
   }
-  return get<{ data: VoteSummary[]; meta: Meta; next_cursor: string | null }>(`/api/v1/votes?${qs}`);
+  return get<{ data: VoteSummary[]; total?: number | null; meta: Meta; next_cursor: string | null }>(`/api/v1/votes?${qs}`);
 }
 
 // -- members, factions, bills -------------------------------------------------------------------

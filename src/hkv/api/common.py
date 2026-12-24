@@ -196,6 +196,7 @@ class Meta(BaseModel):
 
 
 class VoteList(BaseModel):
+    total: int | None = None
     data: list[VoteSummary]
     meta: Meta
     next_cursor: str | None
@@ -237,6 +238,13 @@ def _side(column: str) -> str:
                 FROM unnest(vf.{column}) WITH ORDINALITY u(kid, ord) JOIN faction f ON f.knesset_faction_id = u.kid) AS {column}"""
 
 
+VOTE_FROM = """
+    FROM vote v
+    LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+    LEFT JOIN vote_bloc vb ON vb.vote_id = v.id
+    LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+"""
+
 VOTE_SELECT = f"""
     SELECT v.knesset_vote_id AS id, v.occurred_on, v.occurred_at, v.term_number, v.title_he, v.subject_he,
            coalesce(v.for_option_he, v.legacy_item_he) AS for_option_he,
@@ -248,10 +256,7 @@ VOTE_SELECT = f"""
            c.*, vb.coalition_for, vb.coalition_against, vb.coalition_abstain, vb.opposition_for, vb.opposition_against,
            vb.opposition_abstain, vb.contested, vf.factions_for, vf.factions_against, vf.opposed, vf.factions_voted, vf.factions_total,
            {_side('for_factions')}, {_side('against_factions')}
-    FROM vote v
-    LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
-    LEFT JOIN vote_bloc vb ON vb.vote_id = v.id
-    LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+    {VOTE_FROM}
     CROSS JOIN LATERAL (SELECT {COUNT_COLUMNS} FROM ballot b WHERE b.vote_id = v.id) c"""
 
 

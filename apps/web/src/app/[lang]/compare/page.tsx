@@ -4,6 +4,7 @@ import { ChoiceMark, FactionName, PersonName, RateStat, Stats, Tabs } from "@/co
 import { VoteCard, VoteCards } from "@/components/VoteCard";
 import { FILTERS, ViewChips } from "@/components/VoteFeed";
 import { compareFactions, compareMembers, getFaction, getMember, latestVotedTerm, listFactions, listMembers, NotFound, type Comparison, type FactionSummary, type MemberSummary } from "@/lib/api";
+import { termNumber } from "@/lib/termScope";
 import { ALL_MOTIONS } from "@/lib/labels";
 import { getT } from "@/i18n/server";
 
@@ -20,20 +21,28 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
   const sp = await searchParams;
   const kind = sp.kind === "members" ? "members" : "factions";
   const num = (k: string) => (typeof sp[k] === "string" && /^\d+$/.test(sp[k] as string) ? Number(sp[k]) : undefined);
-  const a = num("a"), b = num("b");
+  const term = termNumber(sp.term);
+  const scope: Record<string, string> = term ? { term } : {};
+  const requestedA = num("a");
+  let a = requestedA, b = num("b");
   const cursor = typeof sp.cursor === "string" ? sp.cursor : undefined;
   const view = FILTERS.find((f) => f.key === sp.view) ?? FILTERS[0];
   // "all" must say so: without motion_type a comparison falls back to the main motions
-  const params = { ...(view.key === "all" ? { motion_type: ALL_MOTIONS } : view.params), cursor };
+  const params = { ...scope, ...(view.key === "all" ? { motion_type: ALL_MOTIONS } : view.params), cursor };
   const href = (extra: Record<string, string> = {}, key = view.key) =>
-    `/compare?${new URLSearchParams({ kind, a: String(a), b: String(b), ...(key !== FILTERS[0].key ? { view: key } : {}), ...extra })}`;
+    `/compare?${new URLSearchParams({ ...scope, kind, a: String(a), b: String(b), ...(key !== FILTERS[0].key ? { view: key } : {}), ...extra })}`;
   // The lists offer one Knesset: the one of the latest vote, or the one of faction A when a link names an earlier
   // faction. Whatever else the link names (a member or faction of another Knesset) is added, so it has a name.
   const missing = <T,>(load: () => Promise<{ data: T }>) => load().then((r) => r.data, (e) => { if (e instanceof NotFound) return null; throw e; });
-  const factionA = kind === "factions" && a ? await missing(() => getFaction(a)) : null;
-  const listed = factionA ? String(factionA.term) : await latestVotedTerm();
+  const factionA = !term && kind === "factions" && requestedA ? await missing(() => getFaction(requestedA)) : null;
+  const listed = term ?? (factionA ? String(factionA.term) : await latestVotedTerm());
   const options: (MemberSummary | FactionSummary)[] =
     (kind === "members" ? await listMembers({ term: listed }) : await listFactions({ term: listed })).data;
+  // Direct links may contain a pair from a different term. Keep legacy unscoped links working.
+  if (term) {
+    if (!options.some(o => o.id === a)) a = undefined;
+    if (!options.some(o => o.id === b)) b = undefined;
+  }
   for (const id of [a, b]) {
     if (!id || options.some((o) => o.id === id)) continue;
     const extra = await missing<MemberSummary | FactionSummary>(() => (kind === "members" ? getMember(id) : getFaction(id)));
@@ -75,10 +84,12 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
       <header className="page-head"><h1>{d.title}</h1></header>
       <p className="muted">{d.lead}</p>
       <Tabs items={[
-        { href: "/compare", label: d.parties, current: kind === "factions" },
-        { href: "/compare?kind=members", label: d.members, current: kind === "members" },
+        { href: term ? "/compare?term=" + term : "/compare", label: d.parties, current: kind === "factions" },
+        { href: "/compare?kind=members" + (term ? "&term=" + term : ""), label: d.members, current: kind === "members" },
       ]} />
-      <form className="search" action={t.href("/compare")}>
+      <p className="small muted">{t.d.common.term(Number(listed))}</p>
+      <form key={kind + listed} className="search" action={t.href("/compare")}>
+        {term && <input type="hidden" name="term" value={term} />}
         <input type="hidden" name="kind" value={kind} />
         {view !== FILTERS[0] && <input type="hidden" name="view" value={view.key} />}
         {(["a", "b"] as const).map((side) => (
@@ -127,7 +138,7 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
             <p className="small muted">{d.range(result.differences.length ? result.differences_offset + 1 : 0, result.differences.length ? result.differences_offset + result.differences.length : 0, result.differences_total)}</p>
             <VoteCards>
               {result.differences.map((x) => (
-                <VoteCard key={x.vote.id} vote={x.vote} showMotion={view.key === "all"}
+                <VoteCard key={x.vote.id} vote={x.vote} term={term} showMotion={view.key === "all"}
                           note={<><strong>{name(a)}</strong>: <ChoiceMark choice={x.a.choice} /> · <strong>{name(b)}</strong>: <ChoiceMark choice={x.b.choice} /></>} />
               ))}
             </VoteCards>

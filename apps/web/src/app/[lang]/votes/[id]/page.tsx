@@ -157,10 +157,11 @@ function ballotRows(vote: VoteDetail, ballots: Ballot[], t: T): BallotRow[] {
   });
 }
 
-export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]">) {
+export default async function VotePage({ params, searchParams }: PageProps<"/[lang]/votes/[id]">) {
   const { vote, ballots, bill } = await load((await params).id);
   const t = await getT();
   const d = t.d.vote;
+  const scoped = (await searchParams).term === String(vote.term);
   const time = t.time(vote.occurred_at);
   const hint = vote.motion_type ? t.d.motionHint[vote.motion_type] : undefined;
   const rc = vote.roll_call;
@@ -269,7 +270,7 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
         {/* a visitor who came by a link to this one vote: where to go from here */}
         <nav className={styles.next} aria-label={d.next.label}>
           {vote.bills.length === 1 && <Link href={`/bills/${vote.bills[0].id}`}>{d.next.bill}</Link>}
-          <Link href={`/votes?on=${vote.occurred_on}`}>{d.next.day(t.date(vote.occurred_on))}</Link>
+          <Link href={`/votes?on=${vote.occurred_on}${scoped ? "&term=" + vote.term : ""}`}>{d.next.day(t.date(vote.occurred_on))}</Link>
           <Link href="/match">{t.d.nav.match}</Link>
           <ShareButton label={d.next.share} copied={d.next.copied} title={titleText(vote.title_he, vote, t.locale)} />
         </nav>

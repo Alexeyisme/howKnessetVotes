@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Query
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from hkv.api.common import (COUNT_COLUMNS, COUNTS_NOTE, DEFAULT_DB, VOTE_SELECT, Ballot, BallotList, Conn, FactionBreakdown, FactionWithoutRecords, Meta,
+from hkv.api.common import (COUNT_COLUMNS, COUNTS_NOTE, DEFAULT_DB, VOTE_FROM, VOTE_SELECT, Ballot, BallotList, Conn, FactionBreakdown, FactionWithoutRecords, Meta,
                             MotionType, OfficialTotals, Stage, VoteDetail, VoteDetailResponse, VoteList, attach_sides, counts, majority, mentioned_bills,
                             vote_summary)
 from hkv.api.entities import router
@@ -44,6 +44,8 @@ def create_app(database_url: str | None = None) -> FastAPI:
     @with_names
     def list_votes(
         conn: Conn,
+        term: Annotated[int | None, Query(ge=1)] = None,
+        include_total: bool = False,
         date_from: dt.date | None = None,
         date_to: dt.date | None = None,
         stage: Annotated[list[Stage] | None, Query()] = None,
@@ -59,13 +61,16 @@ def create_app(database_url: str | None = None) -> FastAPI:
         limit: Annotated[int, Query(ge=1, le=100)] = 50,
         cursor: str | None = None,
     ):
-        filters = {k: v for k, v in dict(date_from=date_from, date_to=date_to, stage=stage, motion_type=motion_type, bill=bill,
+        filters = {k: v for k, v in dict(term=term, date_from=date_from, date_to=date_to, stage=stage, motion_type=motion_type, bill=bill,
                                          faction=faction, person=person, q=q, topic=topic, min_cast=min_cast).items() if v is not None}
         if contested:
             filters["contested"] = True
         if factions_opposed:
             filters["factions_opposed"] = True
         where, params = ["true"], {}
+        if term is not None:
+            where.append("v.term_number = %(term)s")
+            params["term"] = term
         if date_from:
             where.append("v.occurred_on >= %(date_from)s"); params["date_from"] = date_from
         if date_to:
@@ -95,6 +100,14 @@ def create_app(database_url: str | None = None) -> FastAPI:
             where.append("vf.opposed")
         if min_cast is not None:
             where.append("c.n_for + c.n_against + c.n_abstain >= %(min_cast)s"); params["min_cast"] = min_cast
+        # Count the entire filtered set, before the cursor. Avoid loading per-vote
+        # ballot aggregates unless the minimum turnout filter needs them.
+        total = None
+        if include_total:
+            source = VOTE_FROM
+            if min_cast is not None:
+                source += f" CROSS JOIN LATERAL (SELECT {COUNT_COLUMNS} FROM ballot b WHERE b.vote_id = v.id) c"
+            total = conn.execute(f"SELECT count(*) AS n {source} WHERE {' AND '.join(where)}", params).fetchone()["n"]
         if cursor:
             try:
                 c_on, c_id = json.loads(base64.urlsafe_b64decode(cursor))
@@ -108,7 +121,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         next_cursor = base64.urlsafe_b64encode(json.dumps([rows[-1]["occurred_on"].isoformat(), rows[-1]["id"]]).encode()).decode() if more else None
         data = [vote_summary(r) for r in rows]
         attach_sides(conn, data)
-        return {"data": data, "meta": Meta(filters=filters, note=COUNTS_NOTE), "next_cursor": next_cursor}
+        return {"data": data, "total": total, "meta": Meta(filters=filters, note=COUNTS_NOTE), "next_cursor": next_cursor}
 
     @app.get("/api/v1/votes/{vote_id}", response_model=VoteDetailResponse)
 

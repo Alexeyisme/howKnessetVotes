@@ -37,7 +37,7 @@ export default async function FactionsPage({ searchParams }: PageProps<"/[lang]/
           <tbody>
             {data.map((f) => (
               <tr key={f.id}>
-                <td><Link href={`/factions/${f.id}`}><FactionName f={f} he="inline" /></Link>
+                <td><Link href={`/factions/${f.id}${term ? "?term=" + f.term : ""}`}><FactionName f={f} he="inline" /></Link>
                   {f.alignment_last && f.alignment_last !== "unknown" && <> <AlignmentBadge role={f.alignment_last} /></>}</td>
                 <td className="small">{t.period(f.valid.valid_from, f.valid.valid_to)}</td>
                 <td className="num">{f.members_ever}</td>

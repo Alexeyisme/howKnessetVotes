@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { LangCookie } from "@/components/LangCookie";
 import Link from "@/components/Link";
 import { ReportLink } from "@/components/ReportLink";
+import { availableTerms } from "@/components/TermSelect";
 import { SiteHeader } from "@/components/SiteHeader";
 import { rubik } from "@/fonts";
 import { getStatus } from "@/lib/api";
@@ -49,6 +50,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   const t = await getT();
   const d = t.d;
   // the first four are the phone's menu, the rest go under "more" there; the quiz has a one-word name for that row
+  const terms = await availableTerms().catch(() => []);
   const navItems: [string, string, string?][] = [["parties", d.nav.factions], ["match", d.nav.match, d.nav.matchShort], ["votes", d.nav.votes],
     ["members", d.nav.members], ["topics", d.nav.topics], ["bills", d.nav.bills], ["compare", d.nav.compare]];
   return (
@@ -56,6 +58,9 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
       <body>
         <Suspense fallback={<header className="site-header"><div className="wrap brand">{d.site.name}</div></header>}>
           <SiteHeader locale={t.locale} brand={d.site.name} language={d.nav.language} navigation={d.nav.label} more={d.nav.more} items={navItems}
+                      termLabel={d.common.termLabel} allTerms={d.common.allTerms}
+                      terms={terms.map(x => ({ value: String(x.number), label: d.common.term(x.number),
+                        dates: t.date(x.started_on) + " – " + (x.ended_on ? t.date(x.ended_on) : d.common.present) }))}
                       search={{ placeholder: d.nav.searchPh, label: d.nav.searchLabel, members: d.search.members,
                                 parties: d.search.factions, topics: d.search.topics, bills: d.search.bills, votes: d.search.votes, all: d.common.find }} />
         </Suspense>

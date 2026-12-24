@@ -143,6 +143,7 @@ export const he: Dict = {
     ],
   },
   votes: {
+    titleQuery: "כותרת בעברית (לפחות 2 תווים)", fromDate: "מתאריך", toDate: "עד תאריך", reset: "ניקוי מסננים", invalidRange: "תאריך ההתחלה חייב להיות לפני תאריך הסיום או זהה לו.",
     title: "הצבעות במליאה",
     filtersLabel: "אילו הצבעות להציג",
     onDay: (date) => `הצבעות ב-${date}`,

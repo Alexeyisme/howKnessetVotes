@@ -21,8 +21,8 @@ const CARD_KINDS: VoteKind[] = ["confidence", "speaker", "deputies", "arrangemen
  *  5:0 vote is visibly a low-turnout vote), when the blocs differed the coalition/opposition line (with no government yet, how many factions were on each side), when whole factions cast no vote how many did, and on final votes the
  *  start of the law's official summary and the two sides of the plenum debate (L7) with how many spoke and how many reservations were filed. Used wherever
  *  votes are listed for a first-time visitor (home, /votes). */
-export async function VoteCard({ vote, showMotion = false, note, brief = false, compact = false }:
-  { vote: VoteSummary; showMotion?: boolean; note?: React.ReactNode; /** the card above already explained this kind of vote */ brief?: boolean;
+export async function VoteCard({ vote, term, showMotion = false, note, brief = false, compact = false }:
+  { vote: VoteSummary; term?: string; showMotion?: boolean; note?: React.ReactNode; /** the card above already explained this kind of vote */ brief?: boolean;
     /** on a phone: the outcome, the title and the tally only (the home page, where a full card was a screen each) */ compact?: boolean }) {
   const t = await getT();
   const rc = vote.roll_call;
@@ -55,7 +55,7 @@ export async function VoteCard({ vote, showMotion = false, note, brief = false, 
 
   return (
     <li className={styles.item} data-compact={compact ? "" : undefined}>
-      <Link href={`/votes/${vote.id}`} className={styles.link}>
+      <Link href={`/votes/${vote.id}${term ? "?term=" + term : ""}`} className={styles.link}>
         <span className="small muted">{meta}</span>
         {round ? (
           <span className={styles.verdict} data-accepted="na">{t.d.vote.round.one(round.length)}</span>

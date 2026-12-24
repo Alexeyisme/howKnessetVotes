@@ -74,3 +74,13 @@ def test_bills_named_in_a_title(client, url):
         assert mentioned_bills(conn, quoted[5:25]) == []           # a part of the name is not the name
     assert client.get("/api/v1/votes/37689").json()["data"]["mentioned_bills"] == []
     assert client.get("/api/v1/votes/46699").json()["data"]["mentioned_bills"] == []
+
+
+def test_term_and_total_before_paging(client):
+    params = {"term": 25, "include_total": True, "limit": 1, "min_cast": 1}
+    first = client.get("/api/v1/votes", params=params).json()
+    assert first["total"] == 3 and first["meta"]["filters"]["term"] == 25
+    second = client.get("/api/v1/votes", params={**params, "cursor": first["next_cursor"]}).json()
+    assert second["total"] == 3 and first["data"] != second["data"]
+    empty = client.get("/api/v1/votes?term=24&include_total=true").json()
+    assert empty["total"] == 0 and not empty["data"]

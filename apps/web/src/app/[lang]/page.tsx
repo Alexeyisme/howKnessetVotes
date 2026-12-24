@@ -1,3 +1,4 @@
+import { termNumber, sectionPath } from "@/lib/termScope";
 import { redirect } from "next/navigation";
 import { Follow } from "@/components/Follow";
 import Link from "@/components/Link";
@@ -35,10 +36,11 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
   // the vote feed used to be the home page; keep its old links working
   if (sp.view || sp.cursor) redirect(t.href(`/votes?${new URLSearchParams(sp as Record<string, string>)}`));
   const d = t.d.home;
-  const contestedQuery = { stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "5" };
+  const term = termNumber(sp.term);
+  const contestedQuery = { term, stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "5" };
   const [topics, contested, opposed, status, current] = await Promise.all([
-    listTopics(), listVotes(contestedQuery), listVotes({ factions_opposed: "true", min_cast: "60", limit: "5" }),
-    getStatus().then((r) => r.data, () => null), confidenceVote(),
+    listTopics(), listVotes(contestedQuery), listVotes({ term, factions_opposed: "true", min_cast: "60", limit: "5" }),
+    term ? null : getStatus().then((r) => r.data, () => null), term ? null : confidenceVote(),
   ]);
   // a new Knesset before its government: no coalition, so no contested votes; its latest votes where the factions
   // split (no bloc data on the vote date) get a section of their own, which goes away once the government is sworn in
@@ -50,7 +52,7 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
   // its government may already be sworn in, with no vote held since
   const gov = split.length > 0 ? await termGovernment(split[0].term) : null;
   // between Knessets there are no contested votes yet: fall back to the latest final votes
-  const feed = contested.data.length > 0 ? contested : await listVotes({ stage: "third", motion_type: "adopt_bill", limit: "5" });
+  const feed = contested.data.length > 0 ? contested : await listVotes({ term, stage: "third", motion_type: "adopt_bill", limit: "5" });
   const top = [...topics.data].sort((a, b) => b.bills - a.bills).slice(0, 10);
   const ex = d.exampleQueries;
   const examples = pick([...pick(ex.members, 1), ...pick(ex.parties, 1), ...pick(ex.topics, 2)], 4);
@@ -71,14 +73,14 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
             {d.latestVote(t.date(status.coverage.last_vote_on))}
           </p>
         )}
-        <NewTermNotice />
+        {term ? <p>{t.d.common.term(Number(term))}</p> : <NewTermNotice />}
       </section>
 
       {/* the ways in, before any list: on a phone they used to be ten screens down */}
       <nav aria-label={d.browse}>
         <ul className={styles.tiles}>
           {d.tiles.map((x) => (
-            <li key={x.href}><Link href={x.href} className={styles.tile}><strong>{x.title}</strong><span className={`small muted ${styles.tileText}`}>{x.text}</span></Link></li>
+            <li key={x.href}><Link href={sectionPath(x.href.slice(1), term)} className={styles.tile}><strong>{x.title}</strong><span className={`small muted ${styles.tileText}`}>{x.text}</span></Link></li>
           ))}
         </ul>
       </nav>
@@ -88,19 +90,20 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
           <h2 className="section-title">{d.splitTitle(split[0].term)}</h2>
           <p className="small muted" style={{ marginBottom: 8 }}>{d.splitLead(swornNote(gov, t))}</p>
           <VoteCards short>
-            {split.map((v, i) => <VoteCard key={v.id} vote={v} brief={repeatsKind(split, i)} compact />)}
+            {split.map((v, i) => <VoteCard key={v.id} vote={v} term={term} brief={repeatsKind(split, i)} compact />)}
           </VoteCards>
-          <p className="small" style={{ marginTop: 8 }}><Link href="/votes">{t.d.votes.now.all(split[0].term)} →</Link></p>
+          <p className="small" style={{ marginTop: 8 }}><Link href={sectionPath("votes", term)}>{t.d.votes.now.all(split[0].term)} →</Link></p>
         </section>
       )}
 
       <section>
         <h2 className="section-title">{contested.data.length > 0 ? d.contestedTitle : d.finalTitle}</h2>
+        {feed.data.length === 0 && <p>{t.d.common.noVotesInView}</p>}
         <VoteCards short>
-          {feed.data.map((v) => <VoteCard key={v.id} vote={v} compact />)}
+          {feed.data.map((v) => <VoteCard key={v.id} vote={v} term={term} compact />)}
         </VoteCards>
         <p className="small" style={{ marginTop: 8 }}>
-          <Link href="/votes?view=contested">{t.d.votes.filters.contested} →</Link> · <Link href="/votes?view=final">{d.finalAll}</Link>
+          <Link href={`/votes?view=contested${term ? "&term=" + term : ""}`}>{t.d.votes.filters.contested} →</Link> · <Link href={`/votes?view=final${term ? "&term=" + term : ""}`}>{d.finalAll}</Link>
         </p>
       </section>
 

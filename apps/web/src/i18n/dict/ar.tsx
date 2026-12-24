@@ -148,6 +148,7 @@ export const ar: Dict = {
     ],
   },
   votes: {
+    titleQuery: "العنوان بالعبرية (حرفان على الأقل)", fromDate: "من", toDate: "إلى", reset: "مسح الفلاتر", invalidRange: "يجب ألّا يتجاوز تاريخ البداية تاريخ النهاية.",
     title: "تصويتات الهيئة العامة",
     filtersLabel: "أي تصويتات تُعرض",
     onDay: (date) => `تصويتات ${date}`,

@@ -30,12 +30,12 @@ export async function FactionName({ f, full = false, he = "title" }: { f: Factio
 }
 
 /** A member as a chip: portrait, name, party. Grids of these replace member tables on phones. */
-export async function MemberChip({ m, faction }: { m: PersonNames & { id: number; photo_url?: string | null; photo_thumb_url?: string | null }; faction?: FactionNames | null }) {
+export async function MemberChip({ m, faction, term }: { term?: string; m: PersonNames & { id: number; photo_url?: string | null; photo_thumb_url?: string | null }; faction?: FactionNames | null }) {
   const t = await getT();
   const name = t.person(m);
   return (
     <li className={styles.chip}>
-      <Link href={`/members/${m.id}`} className={styles.chipLink}>
+      <Link href={withParams(`/members/${m.id}`, { term })} className={styles.chipLink}>
         {m.photo_url ? (
           // official portrait from the Knesset website, a small copy served from our domain
           // eslint-disable-next-line @next/next/no-img-element

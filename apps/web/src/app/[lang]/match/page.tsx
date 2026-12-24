@@ -1,3 +1,4 @@
+import { termNumber } from "@/lib/termScope";
 import type { Metadata } from "next";
 import { MatchQuiz } from "@/components/MatchQuiz";
 import { MIN_COMPARABLE, type MatchParty, type MatchSide, type MatchVote, type Stand } from "@/lib/match";
@@ -52,7 +53,8 @@ export default async function MatchPage({ searchParams }: PageProps<"/[lang]/mat
   const t = await getT();
   const d = t.d.match;
   const sp = await searchParams;
-  const pool = await listVotes({ stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "100" });
+  const selected = termNumber(sp.term);
+  const pool = await listVotes({ term: selected, stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "100" });
   const current = latestFull(pool.data);
   const term = current[0]?.term;
   // A shared result names its questions (?q=ids): the set changes with new votes, and the answers are by position.
@@ -63,7 +65,7 @@ export default async function MatchPage({ searchParams }: PageProps<"/[lang]/mat
   const shared = ids.length && new Set(ids).size === ids.length && sp.q !== currentIds
     ? await Promise.all(ids.map((id) => getVote(id).then((r) => r.data)))
         .then((vs) => vs.every((v) => v.motion_type === "adopt_bill" && v.stage === "third" && v.blocs?.contested &&
-          v.roll_call.for + v.roll_call.against + v.roll_call.abstain >= 60 && v.term === vs[0].term) ? vs : null).catch(() => null)
+          v.roll_call.for + v.roll_call.against + v.roll_call.abstain >= 60 && v.term === vs[0].term && (!selected || String(v.term) === selected)) ? vs : null).catch(() => null)
     : null;
   const details = shared ?? await Promise.all(current.map((v) => getVote(v.id).then((r) => r.data)));
   const parties = new Map<number, MatchParty>();

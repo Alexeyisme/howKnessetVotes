@@ -733,6 +733,7 @@ class Comparison(BaseModel):
 DIFF_LIMIT = 100
 # The /votes "contested" view on comparisons too: the coalition and opposition majorities differed, at least min_cast cast.
 COMPARE_FILTERS = """
+             AND (%(term)s::int IS NULL OR v.term_number = %(term)s::int)
              AND (NOT %(contested)s OR EXISTS (SELECT 1 FROM vote_bloc vb WHERE vb.vote_id = v.id AND vb.contested))
              AND (%(min_cast)s::int IS NULL OR (SELECT count(*) FROM ballot z WHERE z.vote_id = v.id
                                                 AND z.choice IN ('for', 'against', 'abstain')) >= %(min_cast)s::int)"""
@@ -770,7 +771,7 @@ def _compare(conn, rows: list[dict], stage: list[str], motion: list[str], limit:
 @with_names
 def compare_members(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | None, Query()] = None,
                     motion_type: Annotated[list[MotionType] | None, Query()] = None,
-                    contested: Contested = False, min_cast: MinCast = None,
+                    contested: Contested = False, min_cast: MinCast = None, term: int | None = None,
                     limit: Annotated[int, Query(ge=1, le=100)] = DIFF_LIMIT, cursor: str | None = None):
     """Two MKs on the votes both cast: agreement rate and the votes where they chose differently.
     Default scope: votes on bills as a whole, no-confidence motions and votes installing a government, any stage."""
@@ -784,8 +785,8 @@ def compare_members(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | N
              AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motions)s)
              {COMPARE_FILTERS}
            ORDER BY v.occurred_on DESC, v.knesset_vote_id DESC""",
-        {"pa": pa, "pb": pb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast}).fetchall()
-    filters = {"a": a, "b": b, "stage": stages, "motion_type": motions, "contested": contested, "min_cast": min_cast}
+        {"pa": pa, "pb": pb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast, "term": term}).fetchall()
+    filters = {"a": a, "b": b, "stage": stages, "motion_type": motions, "contested": contested, "min_cast": min_cast, "term": term}
     return {"data": _compare(conn, rows, stages, motions, limit, cursor), "meta": Meta(filters=filters, note=(
         "agreement = votes where both chose the same of for/against/abstain / votes where both cast a vote."))}
 
@@ -794,7 +795,7 @@ def compare_members(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | N
 @with_names
 def compare_factions(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | None, Query()] = None,
                      motion_type: Annotated[list[MotionType] | None, Query()] = None,
-                     contested: Contested = False, min_cast: MinCast = None,
+                     contested: Contested = False, min_cast: MinCast = None, term: int | None = None,
                      limit: Annotated[int, Query(ge=1, le=100)] = DIFF_LIMIT, cursor: str | None = None):
     """Two factions on the votes where each had a strict majority among its casting members: agreement rate and the
     votes where the majorities differed. Default scope: votes on bills as a whole, no-confidence motions and votes
@@ -817,8 +818,8 @@ def compare_factions(conn: Conn, a: int, b: int, stage: Annotated[list[Stage] | 
              AND (%(nostage)s OR coalesce(k.stage, v.stage) = ANY(%(stages)s)) AND coalesce(v.derived_motion, k.motion_type, v.motion_type) = ANY(%(motions)s)
              {COMPARE_FILTERS}
            ORDER BY v.occurred_on DESC, v.knesset_vote_id DESC""",
-        {"fa": fa, "fb": fb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast}).fetchall()
-    filters = {"a": a, "b": b, "stage": stages, "motion_type": motions, "contested": contested, "min_cast": min_cast}
+        {"fa": fa, "fb": fb, "stages": stages, "nostage": not stages, "motions": motions, "contested": contested, "min_cast": min_cast, "term": term}).fetchall()
+    filters = {"a": a, "b": b, "stage": stages, "motion_type": motions, "contested": contested, "min_cast": min_cast, "term": term}
     return {"data": _compare(conn, rows, stages, motions, limit, cursor), "meta": Meta(filters=filters, note=(
         f"agreement = votes where both factions' casting members (at least {MIN_COLLEAGUES}) had the same strict majority / "
         "votes where both had one."))}
