@@ -13,11 +13,17 @@ These priorities guide the next releases. The original phases below record earli
 | P1 | R6, R9, R11 | Party comparison matrix by topic, quiz questions that distinguish parties within a bloc, and individual MK tracking. |
 | P2 | Sharing and open data | Shareable images, filtered CSV exports and downloadable datasets. |
 
-**Implemented on `p0-historical-exploration` on 2026-12-25, pending merge and deployment.** R1, R3, R4 and R5 passed local checks. The header controls the term across lists, search, topics and comparison. Vote title filters use available translations. When the term changes, an incompatible date range is cleared. Unscoped MK comparisons cover both careers.
+**Merged in [PR #1](https://github.com/Alexeyisme/howKnessetVotes/pull/1) on 2026-12-25. Production deployment pending.** R1, R3, R4 and R5 passed local checks. The header controls the term across lists, search, topics and comparison. Vote title filters use available translations. When the term changes, an incompatible date range is cleared. Unscoped MK comparisons cover both careers.
 
 The vote page uses mandates and faction memberships on the vote date. An MK with any ballot record stays out of the missing list, even when the recorded faction is unresolved. A vote without a roll call shows no missing list. Faction seat counts are withheld when the dated roster conflicts with the records.
 
 Local browser regression coverage is in [historical-navigation.mjs](../apps/web/scripts/historical-navigation.mjs). The review used a sample across three Knessets, including the 120-member roster and 100 ballot records for vote 46956. Before release, check the complete production dataset for historical roster gaps and response times.
+
+### R6 · Topic comparison matrix (review branch)
+
+A topic page compares factions on up to six recent final votes. With no term selected, it uses the latest Knesset with a recorded final vote for that topic. Contested votes come first by default, with recent final votes as the fallback. The final-votes tab includes uncontested votes too.
+
+Each column identifies a specific vote. Its cells link to the recorded breakdown. A strict majority is measured among votes cast. A tie, abstention majority, recorded presence without a cast vote, missing record, uncertain attribution and a faction outside its active period have separate labels. The table makes no inference about support for a topic overall.
 
 ## Where we are
 

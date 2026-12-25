@@ -324,7 +324,7 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
 
       {hasRollCall && (
         <section className="card" aria-labelledby="fx">
-          <h2 id="fx" className="section-title">{d.byFaction}</h2>
+          <h2 style={{ scrollMarginBlockStart: 155 }} id="fx" className="section-title">{d.byFaction}</h2>
           {vote.blocs && (
             <div className={styles.blocs}>
               {vote.blocs.contested && <p className="small"><strong>{t.d.blocs.contested}.</strong></p>}
