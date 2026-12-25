@@ -90,7 +90,7 @@ export default async function FactionPage({ params, searchParams }: PageProps<"/
           ))}
         </ul>
         {former.length > 0 && (
-          <details style={{ marginTop: 10 }}>
+          <details open={current.length === 0} style={{ marginTop: 10 }}>
             <summary style={{ cursor: "pointer" }} className="small">{d.former(former.length)}</summary>
             <table style={{ marginTop: 8 }}>
               <tbody>

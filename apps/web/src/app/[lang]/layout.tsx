@@ -59,7 +59,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         <Suspense fallback={<header className="site-header"><div className="wrap brand">{d.site.name}</div></header>}>
           <SiteHeader locale={t.locale} brand={d.site.name} language={d.nav.language} navigation={d.nav.label} more={d.nav.more} items={navItems}
                       termLabel={d.common.termLabel} allTerms={d.common.allTerms}
-                      terms={terms.map(x => ({ value: String(x.number), label: d.common.term(x.number),
+                      terms={terms.map(x => ({ value: String(x.number), label: d.common.term(x.number), start: x.started_on, end: x.ended_on,
                         dates: t.date(x.started_on) + " – " + (x.ended_on ? t.date(x.ended_on) : d.common.present) }))}
                       search={{ placeholder: d.nav.searchPh, label: d.nav.searchLabel, members: d.search.members,
                                 parties: d.search.factions, topics: d.search.topics, bills: d.search.bills, votes: d.search.votes, all: d.common.find }} />

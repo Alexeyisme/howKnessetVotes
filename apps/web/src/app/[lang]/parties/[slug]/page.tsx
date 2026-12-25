@@ -57,7 +57,7 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
         {t.locale !== "he" && <p className="muted he" lang="he" dir="rtl" style={{ textAlign: "start" }}>{p.name_he}</p>}
         {latest && (
           <p style={{ marginTop: 6 }}>
-            {d.current(latest.term)}: <Link href={`/factions/${latest.id}`}><FactionName f={latest} /></Link>
+            {d.current(latest.term)}: <Link href={`/factions/${latest.id}?term=${latest.term}`}><FactionName f={latest} /></Link>
             {latest.parties.length > 1 && <span className="small muted"> · {latest.parties.map((x) => t.party(x)).join(" + ")}</span>}
             {membersNow.length > 0 && <span className="small muted num"> · {d.members}: {membersNow.length}</span>}
           </p>
@@ -81,9 +81,9 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
           )}
           {!asked && shown.id !== latest.id && <p className="note small">{d.earlierTerm(latest.term, shown.term)}</p>}
           <VoteFeed base={`/parties/${slug}`} sp={sp} faction={{ id: shown.id, name: t.faction(shown) }} defaultView="contested" fallback="final" compact
-                    keep={shown.id !== latest.id ? { term: String(shown.term) } : {}} />
+                    keep={{ term: String(shown.term) }} />
           <p className="small" style={{ marginTop: 8 }}>
-            <Link href={`/factions/${shown.id}?split=1`}>{t.d.faction.tabSplit} →</Link> · <Link href={`/factions/${shown.id}`}>{d.allVotes}</Link>
+            <Link href={`/factions/${shown.id}?term=${shown.term}&split=1`}>{t.d.faction.tabSplit} →</Link> · <Link href={`/factions/${shown.id}?term=${shown.term}`}>{d.allVotes}</Link>
           </p>
         </section>
       )}
@@ -114,7 +114,7 @@ export default async function PartyPage({ params, searchParams }: PageProps<"/[l
               {[...p.factions].reverse().map((f) => (
                 <tr key={f.id}>
                   <td className="num">{f.term}</td>
-                  <td><Link href={`/factions/${f.id}`}><FactionName f={f} full he="title" /></Link>
+                  <td><Link href={`/factions/${f.id}?term=${f.term}`}><FactionName f={f} full he="title" /></Link>
                     {f.parties.length > 1 && <span className="small muted"> · {f.parties.map((x) => t.party(x)).join(" + ")}</span>}</td>
                   <td>{f.alignment_last && <AlignmentBadge role={f.alignment_last} />}</td>
                   <td className="num">{f.members_ever}</td>

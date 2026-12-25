@@ -39,7 +39,7 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
   const term = termNumber(sp.term);
   const contestedQuery = { term, stage: "third", motion_type: "adopt_bill", contested: "true", min_cast: "60", limit: "5" };
   const [topics, contested, opposed, status, current] = await Promise.all([
-    listTopics(), listVotes(contestedQuery), listVotes({ term, factions_opposed: "true", min_cast: "60", limit: "5" }),
+    listTopics(term), listVotes(contestedQuery), listVotes({ term, factions_opposed: "true", min_cast: "60", limit: "5" }),
     term ? null : getStatus().then((r) => r.data, () => null), term ? null : confidenceVote(),
   ]);
   // a new Knesset before its government: no coalition, so no contested votes; its latest votes where the factions
@@ -62,11 +62,11 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
       <section className={styles.hero}>
         <h1>{d.title}</h1>
         <p className={styles.lead}>{d.lead}</p>
-        <SearchBox locale={t.locale} action={t.href("/search")} large
+        <SearchBox term={term} locale={t.locale} action={t.href("/search")} large
                    labels={{ placeholder: d.searchPh, label: t.d.nav.searchLabel, button: t.d.common.find, members: t.d.search.members, parties: t.d.search.factions, topics: t.d.search.topics, bills: t.d.search.bills, votes: t.d.search.votes, all: t.d.common.find }} />
         <p className="small muted">
           {d.examples}{" "}
-          {examples.map((q, n) => <span key={q}>{n > 0 && " · "}<Link href={`/search?q=${encodeURIComponent(q)}`}>{q}</Link></span>)}
+          {examples.map((q, n) => <span key={q}>{n > 0 && " · "}<Link href={`/search?q=${encodeURIComponent(q)}${term ? "&term=" + term : ""}`}>{q}</Link></span>)}
         </p>
         {status && (
           <p className={`small ${styles.fresh}`}>
@@ -124,10 +124,10 @@ export default async function Home({ searchParams }: PageProps<"/[lang]">) {
         <h2 className="section-title">{d.topicsTitle}</h2>
         <ul className={styles.topics}>
           {top.map((x) => (
-            <li key={x.slug}><Link href={`/topics/${x.slug}`} className="chip">{t.topic(x)}</Link></li>
+            <li key={x.slug}><Link href={`/topics/${x.slug}${term ? "?term=" + term : ""}`} className="chip">{t.topic(x)}</Link></li>
           ))}
         </ul>
-        <p className="small" style={{ marginTop: 8 }}><Link href="/topics">{d.topicsAll}</Link></p>
+        <p className="small" style={{ marginTop: 8 }}><Link href={sectionPath("topics", term)}>{d.topicsAll}</Link></p>
       </section>
 
     </div>

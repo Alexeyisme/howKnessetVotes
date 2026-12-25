@@ -8,17 +8,24 @@ export function sectionPath(section: string, term?: string) {
   return "/" + key + (term ? "?term=" + term : "");
 }
 
-export function switchTerm(path: string, query: string, term: string) {
+export function switchTerm(path: string, query: string, term: string, range?: { start: string; end: string | null }) {
   const section = path.slice(1);
   if (path === "/" || path === "/match") return sectionPath(section, term);
   if (section === "parties" || section === "factions") return sectionPath("parties", term);
   // An individual vote, bill or member may not exist in the new term.
-  if (!["votes", "bills", "members", "compare"].includes(section)) {
+  if (!["votes", "bills", "members", "compare", "topics", "search"].includes(section) && !section.startsWith("topics/")) {
     const parent = section.split("/")[0];
     return sectionPath(["members", "bills"].includes(parent) ? parent : "votes", term);
   }
   const params = new URLSearchParams(query);
-  for (const key of ["cursor", "on", "a", "b", "term"]) params.delete(key);
+  for (const key of ["cursor", "page", "on", "a", "b", "term"]) params.delete(key);
+  if (term && range) {
+    const from = params.get("date_from"), to = params.get("date_to");
+    if ((from && range.end && from >= range.end) || (to && to < range.start)) {
+      params.delete("date_from");
+      params.delete("date_to");
+    }
+  }
   if (term) params.set("term", term);
   return path + (params.size ? "?" + params : "");
 }

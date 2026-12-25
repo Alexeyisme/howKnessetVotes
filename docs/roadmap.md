@@ -1,4 +1,4 @@
-# Roadmap (updated 2026-12-24)
+# Roadmap (updated 2026-12-25)
 
 ## Development priorities agreed 2026-12-24
 
@@ -13,7 +13,11 @@ These priorities guide the next releases. The original phases below record earli
 | P1 | R6, R9, R11 | Party comparison matrix by topic, quiz questions that distinguish parties within a bloc, and individual MK tracking. |
 | P2 | Sharing and open data | Shareable images, filtered CSV exports and downloadable datasets. |
 
-**In progress:** R1, R3 and R4. R5 already lists factions without records. Individual records and seat denominators remain open.
+**Implemented on `p0-historical-exploration` on 2026-12-25, pending merge and deployment.** R1, R3, R4 and R5 passed local checks. The header controls the term across lists, search, topics and comparison. Vote title filters use available translations. When the term changes, an incompatible date range is cleared. Unscoped MK comparisons cover both careers.
+
+The vote page uses mandates and faction memberships on the vote date. An MK with any ballot record stays out of the missing list, even when the recorded faction is unresolved. A vote without a roll call shows no missing list. Faction seat counts are withheld when the dated roster conflicts with the records.
+
+Local browser regression coverage is in [historical-navigation.mjs](../apps/web/scripts/historical-navigation.mjs). The review used a sample across three Knessets, including the 120-member roster and 100 ballot records for vote 46956. Before release, check the complete production dataset for historical roster gaps and response times.
 
 ## Where we are
 
@@ -82,16 +86,16 @@ layout. `scripts/deploy.sh` waits for green CI and ends with `scripts/smoke.sh`.
 
 | # | Item | Size |
 |---|---|---|
-| R1 | A Knesset switcher in the header, kept in the URL and carried through the navigation ("All Knessets" included, with term dates) | M |
+| R1 (branch) | A Knesset switcher in the header, kept in the URL and carried through the navigation ("All Knessets" included, with term dates) | M |
 | R2 ✅ | MK page per Knesset — *done 2026-12-12*: the page opens on the member's latest Knesset (`?term=N`, `term=all` for the whole career); participation, votes against the party, votes with the coalition, the vote list and the count of sponsored bills are for the chosen Knesset; government posts from `gov_position` held during it are listed (official Hebrew title, a translated kind: prime minister / minister / deputy minister); a "Contested laws" block counts the member on every contested final vote of that Knesset held during the mandate, no record kept apart from abstention, and lists the latest (`/members/{id}/key-votes`). **Left:** the list of sponsored bills per Knesset; translations of post titles | M |
-| R3 | `/compare`: choose the Knesset first, then the factions or members | S |
-| R4 | `/votes`: Knesset, date range and text filters with a result count (the API has `date_from`, `date_to`, `q`) | S |
+| R3 (branch) | `/compare`: choose the Knesset first, then the factions or members | S |
+| R4 (branch) | `/votes`: Knesset, date range and text filters with a result count (the API has `date_from`, `date_to`, `q`) | S |
 
 **Phase 3 — features.**
 
 | # | Item | Size |
 |---|---|---|
-| R5 | Vote page: factions and members with no record are listed (the 2023 reasonableness law reads "64 for, 0 against" with no sign that the opposition walked out); seats per faction as the denominator. No record stays separate from abstention. *Factions done 2026-11-26*: the page names the factions that sat that day and have no record (`factions_without_records`), and a card says "members of 5 of 11 factions voted". **Left:** members with no record, seats as the denominator | S |
+| R5 (branch) | Vote-day faction seat counts, factions without records and a linked list of MKs without records. Abstention and recorded presence remain distinct. | S |
 | R6 | Topic page: a table of parties × the topic's contested laws (for / against / split / no record), each cell a link to the vote | M |
 | R7 | Law names: one fixed translation for the most common laws. 151 law names cover 59% of the voted bills, and each is translated per title today (the Penal Law has 14 English and 21 Russian wordings; one Criminal Procedure title says "civil"). Glossary + enforced check + retranslation, 20 laws first | M |
 | R8 ✅ | Search — *done 2026-12-12*: popular names of well-known laws ("reasonableness", "draft law", "nation-state"), which their official titles do not contain, from `names/curated/popular_laws.toml` (11 laws, each with a source for the name); votes that are not on a bill are found by their own title; words match in any order, and when no title has them all the result is marked as having some of them; every result reachable (`section`, `offset`); an empty result says what to try. Of 227 distinct queries Israeli visitors typed in Oct–Nov 2026, 45 found nothing before and 9 after | S |

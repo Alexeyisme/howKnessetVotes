@@ -67,7 +67,7 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
       {res.total != null && <p className="small muted">{t.d.common.votesCount(res.total)}</p>}
       <VoteCards>
         {res.rows.map(({ vote, party }, i) => (
-          <VoteCard key={vote.id} vote={vote} term={filter.term} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
+          <VoteCard key={vote.id} vote={vote} term={filter.term ?? keep.term} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
                     note={party && <><strong>{faction!.name}: {t.d.majority[party.majority]}</strong>{" "}
                       <span className="num muted">({t.d.rc.line(party.faction_counts.for, party.faction_counts.against, party.faction_counts.abstain)})</span></>} />
         ))}

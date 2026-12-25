@@ -143,6 +143,7 @@ class FactionBreakdown(FactionNames):
     faction_id: int
     name_he: str
     counts: Counts
+    seats: int | None = None
     majority: Literal["for", "against", "abstain", "mixed", "none"]
     ambiguous_records: int
     alignment: Literal["coalition", "opposition", "external_support", "unknown"] | None = None  # on the vote date
@@ -157,7 +158,15 @@ class FactionWithoutRecords(FactionNames):
     members: int  # its members on the vote date
 
 
+class MemberWithoutRecord(PersonNames):
+    _person_key: ClassVar[str] = "person_id"
+    person_id: int
+    name_he: str
+    faction_id: int | None
+
+
 class VoteDetail(VoteSummary):
+    members_without_records: list[MemberWithoutRecord] = []
     official_totals: OfficialTotals | None
     totals_match: bool | None  # official totals vs roll-call records counted by the source
     excluded_from_official_total: int  # records the legacy source marks as not in the official totals

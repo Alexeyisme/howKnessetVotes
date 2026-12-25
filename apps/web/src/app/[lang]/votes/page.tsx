@@ -21,15 +21,18 @@ export default async function VotesPage({ searchParams }: PageProps<"/[lang]/vot
   const reset = term ? "/votes?term=" + term : "/votes";
   const invalid = date_from && date_to && date_from > date_to;
   const form = (
-    <form className="search" action={t.href("/votes")} key={JSON.stringify(filters)}>
-      {term && <input type="hidden" name="term" value={term} />}
-      {view && <input type="hidden" name="view" value={view} />}
-      <input type="search" name="q" dir="auto" minLength={2} defaultValue={q} placeholder={d.titleQuery} aria-label={d.titleQuery} />
-      <label>{d.fromDate} <input type="date" name="date_from" defaultValue={date_from} /></label>
-      <label>{d.toDate} <input type="date" name="date_to" defaultValue={date_to} /></label>
-      <button type="submit">{t.d.common.find}</button>
-      {(q || date_from || date_to) && <Link href={reset}>{d.reset}</Link>}
-    </form>
+    <details className={styles.filters} open={!!(q || date_from || date_to)} key={JSON.stringify(filters)}>
+      <summary>{d.filterTitle}</summary>
+      <form className="search" action={t.href("/votes")}>
+        {term && <input type="hidden" name="term" value={term} />}
+        {view && <input type="hidden" name="view" value={view} />}
+        <input type="search" name="q" dir="auto" minLength={2} defaultValue={q} placeholder={d.titleQuery} aria-label={d.titleQuery} />
+        <label>{d.fromDate} <input type="date" name="date_from" defaultValue={date_from} /></label>
+        <label>{d.toDate} <input type="date" name="date_to" defaultValue={date_to} /></label>
+        <button type="submit">{t.d.common.find}</button>
+        {(q || date_from || date_to) && <Link href={reset}>{d.reset}</Link>}
+      </form>
+    </details>
   );
   // ?on=2026-11-24: every vote of that day (a vote page links here: "all votes on 24 November")
   const on = voteFilters({ date_from: sp.on }).date_from;

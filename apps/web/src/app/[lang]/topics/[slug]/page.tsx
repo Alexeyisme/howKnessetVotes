@@ -1,3 +1,4 @@
+import { termNumber } from "@/lib/termScope";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
@@ -7,9 +8,9 @@ import { He } from "@/components/ui";
 import { getTopic, NotFound } from "@/lib/api";
 import { getT } from "@/i18n/server";
 
-async function load(slug: string) {
+async function load(slug: string, term?: string) {
   try {
-    return (await getTopic(slug)).data;
+    return (await getTopic(slug, term)).data;
   } catch (e) {
     if (e instanceof NotFound) notFound();
     throw e;
@@ -23,7 +24,9 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/topics/[sl
 export default async function TopicPage({ params, searchParams }: PageProps<"/[lang]/topics/[slug]">) {
   const { slug } = await params;
   const sp = await searchParams;
-  const x = await load(slug);
+  const term = termNumber(sp.term);
+  const scope: Record<string, string> = term ? { term } : {};
+  const x = await load(slug, term);
   const t = await getT();
   const d = t.d.topic;
   const label = t.topic(x);
@@ -40,7 +43,7 @@ export default async function TopicPage({ params, searchParams }: PageProps<"/[l
       {/* where the parties fought over the topic first; a topic with no contested final vote opens on its final votes */}
       <section>
         <h2 className="section-title">{d.votesTitle}</h2>
-        <VoteFeed base={`/topics/${slug}`} sp={sp} filter={{ topic: slug }} defaultView="contested" fallback="final" />
+        <VoteFeed base={`/topics/${slug}`} sp={sp} filter={{ topic: slug, ...scope }} keep={scope} defaultView="contested" fallback="final" />
       </section>
 
       <section>
@@ -48,13 +51,13 @@ export default async function TopicPage({ params, searchParams }: PageProps<"/[l
         <ul className="card" style={{ listStyle: "none" }}>
           {x.recent_bills.map((b) => (
             <li key={b.id} style={{ padding: "8px 16px", borderBottom: "1px solid var(--hairline)" }}>
-              <Link href={`/bills/${b.id}`} style={{ display: "block", fontWeight: 600, color: "var(--ink)" }}><Title he={b.title_he} t={b} compact /></Link>
+              <Link href={`/bills/${b.id}?term=${b.term}`} style={{ display: "block", fontWeight: 600, color: "var(--ink)" }}><Title he={b.title_he} t={b} compact /></Link>
               <span className="small muted">{t.d.common.term(b.term)}{b.last_vote_on && d.lastVote(t.date(b.last_vote_on))}{b.passed_third_reading && ` · ${t.d.common.passed}`}
                 {b.sides?.speakers || b.sides?.reservations ? ` · ${t.d.sides.counts(b.sides.speakers, b.sides.reservations)}` : null}</span>
             </li>
           ))}
         </ul>
-        <p style={{ marginTop: 8 }}><Link href={`/bills?topic=${slug}`}>{d.allBills}</Link></p>
+        <p style={{ marginTop: 8 }}><Link href={`/bills?topic=${slug}${term ? "&term=" + term : ""}`}>{d.allBills}</Link></p>
       </section>
     </div>
   );

@@ -73,9 +73,11 @@ class SearchResult(BaseModel):
     script: Literal["hebrew", "cyrillic", "latin", "arabic", "number", "other"]
 
 
-TOPIC_SELECT = """
+def topic_select(scoped: bool = False) -> str:
+    term_filter = "AND EXISTS (SELECT 1 FROM bill b WHERE b.id = bt.bill_id AND b.term_number = %(term)s)" if scoped else ""
+    return f"""
     SELECT t.id, t.slug, ru.label AS label_ru, he.label AS label_he,
-           (SELECT count(*) FROM bill_topic bt WHERE bt.topic_id = t.id AND bt.review_state <> 'rejected'
+           (SELECT count(*) FROM bill_topic bt WHERE bt.topic_id = t.id AND bt.review_state <> 'rejected' {term_filter}
               AND EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = bt.bill_id)) AS bills
     FROM topic t JOIN topic_label ru ON ru.topic_id = t.id AND ru.language = 'ru' JOIN topic_label he ON he.topic_id = t.id AND he.language = 'he'"""
 
@@ -86,21 +88,22 @@ def topic_summary(r: dict) -> TopicSummary:
 
 @router.get("/topics", response_model=dict)
 @with_names
-def list_topics(conn: Conn):
-    rows = conn.execute(f"{TOPIC_SELECT} ORDER BY t.sort").fetchall()
-    return {"data": [topic_summary(r) for r in rows], "meta": Meta(filters={}, note=TOPIC_NOTE)}
+def list_topics(conn: Conn, term: int | None = None):
+    rows = conn.execute(f"{topic_select(term is not None)} ORDER BY t.sort", {"term": term}).fetchall()
+    return {"data": [topic_summary(r) for r in rows], "meta": Meta(filters={"term": term} if term else {}, note=TOPIC_NOTE)}
 
 
 @router.get("/topics/{slug}", response_model=dict)
 @with_names
-def get_topic(slug: str, conn: Conn):
-    t = conn.execute(f"{TOPIC_SELECT} WHERE t.slug = %s", (slug,)).fetchone()
+def get_topic(slug: str, conn: Conn, term: int | None = None):
+    t = conn.execute(f"{topic_select(term is not None)} WHERE t.slug = %(slug)s", {"slug": slug, "term": term}).fetchone()
     if t is None:
         raise HTTPException(404, "topic not found")
     bills = conn.execute(
         f"""SELECT * FROM ({BILL_SELECT} WHERE EXISTS (SELECT 1 FROM bill_topic bt WHERE bt.bill_id = b.id AND bt.topic_id = %s AND bt.review_state <> 'rejected')
+               AND (%s::int IS NULL OR b.term_number = %s)
                AND EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)) x ORDER BY last_vote_on DESC NULLS LAST LIMIT 20""",
-        (t["id"],)).fetchall()
+        (t["id"], term, term)).fetchall()
     aliases = {"ru": [], "en": [], "ar": []}
     for r in conn.execute("SELECT language, alias FROM topic_alias WHERE topic_id = %s AND language IN ('ru', 'en', 'ar') ORDER BY alias", (t["id"],)):
         aliases[r["language"]].append(r["alias"])
@@ -108,7 +111,7 @@ def get_topic(slug: str, conn: Conn):
         **topic_summary(t).model_dump(), aliases_ru=aliases["ru"], aliases_en=aliases["en"], aliases_ar=aliases["ar"],
         recent_bills=[bill_summary(b) for b in bills])
     attach_bill_sides(conn, detail.recent_bills)
-    return {"data": detail, "meta": Meta(filters={"slug": slug}, note=TOPIC_NOTE)}
+    return {"data": detail, "meta": Meta(filters={"slug": slug, "term": term}, note=TOPIC_NOTE)}
 
 
 # A vote is found by its own title only when no bill of the vote is found by the same words: those votes are reached
@@ -130,36 +133,39 @@ def _votes(conn, ids: list[int]) -> list[VoteSummary]:
     return [vote_summary(rows[i]) for i in ids if i in rows]
 
 
-def _titles(conn, tq: TitleQuery, similar: bool, section: Section | None, offset: int):
+def _titles(conn, tq: TitleQuery, similar: bool, section: Section | None, offset: int, term: int | None):
     """Bills and votes whose titles match, at the first level of the query that finds either: (bills, bills_total,
     votes, votes_total, level name). One level for both lists, so the page can say once how they matched."""
+    params = tq.params | {"term": term}
+    bill_scope = "b.term_number = %(term)s AND " if term else ""
+    vote_scope = "v.term_number = %(term)s AND " if term else ""
     for level in tq.levels:
         if level.name == "similar" and not similar:
             continue
-        found = conn.execute(f"""SELECT EXISTS (SELECT 1 FROM bill b WHERE {level.cond('b')} AND {VOTED_BILL})
-                                     OR EXISTS (SELECT 1 FROM vote v WHERE {level.cond('v')}) AS found""", tq.params).fetchone()["found"]
+        found = conn.execute(f"""SELECT EXISTS (SELECT 1 FROM bill b WHERE {bill_scope}{level.cond('b')} AND {VOTED_BILL})
+                                     OR EXISTS (SELECT 1 FROM vote v WHERE {vote_scope}{level.cond('v')}) AS found""", params).fetchone()["found"]
         if not found:
             continue
         bills, bills_total, votes, votes_total = [], None, [], None
         if section != "votes":
             page = {"limit": SECTION_LIMIT if section else BILL_LIMIT, "offset": offset}
             rows = conn.execute(
-                f"""SELECT b.knesset_bill_id AS id, count(*) OVER () AS total FROM bill b WHERE {level.cond('b')} AND {VOTED_BILL}
+                f"""SELECT b.knesset_bill_id AS id, count(*) OVER () AS total FROM bill b WHERE {bill_scope}{level.cond('b')} AND {VOTED_BILL}
                     ORDER BY {level.hits('b')} DESC, {LAST_VOTE} DESC NULLS LAST, b.knesset_bill_id DESC
-                    LIMIT %(limit)s OFFSET %(offset)s""", tq.params | page).fetchall()
+                    LIMIT %(limit)s OFFSET %(offset)s""", params | page).fetchall()
             bills, bills_total = _bills(conn, [r["id"] for r in rows]), rows[0]["total"] if rows else None
         if section != "bills":
             page = {"limit": SECTION_LIMIT if section else VOTE_LIMIT, "offset": offset}
             rows = conn.execute(
-                f"""SELECT v.knesset_vote_id AS id, count(*) OVER () AS total FROM vote v WHERE {_vote_scope(level.cond)}
+                f"""SELECT v.knesset_vote_id AS id, count(*) OVER () AS total FROM vote v WHERE {vote_scope}{_vote_scope(level.cond)}
                     ORDER BY {level.hits('v')} DESC, v.occurred_on DESC, v.knesset_vote_id DESC
-                    LIMIT %(limit)s OFFSET %(offset)s""", tq.params | page).fetchall()
+                    LIMIT %(limit)s OFFSET %(offset)s""", params | page).fetchall()
             votes, votes_total = _votes(conn, [r["id"] for r in rows]), rows[0]["total"] if rows else None
         return bills, bills_total, votes, votes_total, level.name
     return [], None, [], None, None
 
 
-def _known_laws(conn, q: str, lang: str) -> list[KnownLaw]:
+def _known_laws(conn, q: str, lang: str, term: int | None) -> list[KnownLaw]:
     laws = []
     for law in popular_laws():
         name = law.matching(q, lang)
@@ -167,9 +173,9 @@ def _known_laws(conn, q: str, lang: str) -> list[KnownLaw]:
             continue
         ids = [r["id"] for r in conn.execute(
             f"""SELECT b.knesset_bill_id AS id FROM bill b
-                WHERE (b.knesset_bill_id = ANY(%(ids)s) OR he_norm(b.title_he) LIKE ANY(%(titles)s)) AND {VOTED_BILL}
+                WHERE (%(term)s::int IS NULL OR b.term_number = %(term)s) AND (b.knesset_bill_id = ANY(%(ids)s) OR he_norm(b.title_he) LIKE ANY(%(titles)s)) AND {VOTED_BILL}
                 ORDER BY (SELECT count(*) FROM vote_subject vs WHERE vs.bill_id = b.id) DESC, b.knesset_bill_id DESC LIMIT 12""",
-            {"ids": law.bills, "titles": [f"%{he_norm(t)}%" for t in law.titles]})]
+            {"term": term, "ids": law.bills, "titles": [f"%{he_norm(t)}%" for t in law.titles]})]
         if ids:
             link = re.search(r"https?://\S+", law.evidence)
             laws.append(KnownLaw(name=name, evidence=law.evidence, source_url=link.group() if link else None, bills=_bills(conn, ids)))
@@ -180,7 +186,7 @@ def _known_laws(conn, q: str, lang: str) -> list[KnownLaw]:
 @with_names
 def search(conn: Conn, q: Annotated[str, Query(min_length=2, max_length=200)],
            section: Annotated[Section | None, Query(description="only this list, 50 per page from `offset`: every result is reachable")] = None,
-           offset: Annotated[int, Query(ge=0, le=10000)] = 0):
+           offset: Annotated[int, Query(ge=0, le=10000)] = 0, term: int | None = None):
     """One box for everything, in Hebrew, Russian, English or Arabic. Members, factions and topics by their names in
     the query's language (typo-tolerant). Bills by the words of their title, in any order and any word form; votes
     that are not about a bill (agenda motions, no-confidence votes, announcements, elections) by the words of their
@@ -194,28 +200,30 @@ def search(conn: Conn, q: Annotated[str, Query(min_length=2, max_length=200)],
     bills_total = votes_total = match = None
     members: list = []
     factions: list[FactionRef] = []
+    member_scope = "AND EXISTS (SELECT 1 FROM mandate m WHERE m.person_id = p.id AND m.term_number = %(term)s)" if term else ""
+    faction_scope = "AND f.term_number = %(term)s" if term else ""
     names = section is None   # a page of one list repeats nothing else
     if names and script in SCRIPT_LANG:
         lang = SCRIPT_LANG[script]
         norm = "ar_norm" if lang == "ar" else "lower"       # Arabic: hamza forms, ta marbuta and harakat do not matter
         ql = ar_norm(q) if lang == "ar" else q.strip().lower()
         topics = [topic_summary(r) for r in conn.execute(
-            f"""{TOPIC_SELECT} WHERE EXISTS (SELECT 1 FROM topic_alias a WHERE a.topic_id = t.id AND a.language = %(lang)s
+            f"""{topic_select(term is not None)} WHERE EXISTS (SELECT 1 FROM topic_alias a WHERE a.topic_id = t.id AND a.language = %(lang)s
                    AND ({norm}(a.alias) LIKE %(like)s OR %(q)s LIKE '%%' || {norm}(a.alias) || '%%' OR similarity({norm}(a.alias), %(q)s) > 0.35))
-                ORDER BY t.sort""", {"q": ql, "like": f"%{ql}%", "lang": lang})]
+                ORDER BY t.sort""", {"term": term, "q": ql, "like": f"%{ql}%", "lang": lang})]
         factions = [FactionRef(**r) for r in conn.execute(
             f"""SELECT DISTINCT ON (f.term_number, f.knesset_faction_id) f.knesset_faction_id AS id, f.name_he, f.term_number AS term
                FROM faction_label fl JOIN faction f ON f.id = fl.faction_id
                WHERE fl.language = %(lang)s AND ({norm}(fl.name) LIKE %(like)s OR {norm}(fl.short_name) LIKE %(like)s OR similarity({norm}(coalesce(fl.short_name, fl.name)), %(q)s) > 0.4)
-                 AND {LISTED_FACTION}
-               ORDER BY f.term_number DESC, f.knesset_faction_id LIMIT 20""", {"q": ql, "like": f"%{ql}%", "lang": lang})]
+                 AND {LISTED_FACTION} {faction_scope}
+               ORDER BY f.term_number DESC, f.knesset_faction_id LIMIT 20""", {"term": term, "q": ql, "like": f"%{ql}%", "lang": lang})]
         # members by their names in that language and variants (Wikidata alternative labels), typo-tolerant
         members = [dict(r) for r in conn.execute(
             f"""SELECT p.knesset_person_id AS id, p.first_name_he || ' ' || p.last_name_he AS name_he, max(word_similarity(%(q)s, {norm}(a.full_name))) AS score
                FROM person_alias a JOIN person p ON p.id = a.person_id
                WHERE a.language = %(lang)s AND ({norm}(a.full_name) LIKE %(like)s OR %(q)s <%% {norm}(a.full_name))
-                 AND {LISTED_PERSON}
-               GROUP BY 1, 2 ORDER BY score DESC, 2 LIMIT 10""", {"q": ql, "like": f"%{ql}%", "lang": lang})]
+                 AND {LISTED_PERSON} {member_scope}
+               GROUP BY 1, 2 ORDER BY score DESC, 2 LIMIT 10""", {"term": term, "q": ql, "like": f"%{ql}%", "lang": lang})]
         for m in members:
             m.pop("score")
     elif names and script == "hebrew":
@@ -223,31 +231,32 @@ def search(conn: Conn, q: Annotated[str, Query(min_length=2, max_length=200)],
         members = [dict(r) for r in conn.execute(
             f"""SELECT p.knesset_person_id AS id, p.first_name_he || ' ' || p.last_name_he AS name_he FROM person p
                WHERE (he_norm(p.first_name_he || ' ' || p.last_name_he) LIKE %(like)s OR %(n)s <%% he_norm(p.first_name_he || ' ' || p.last_name_he))
-                 AND {LISTED_PERSON}
-               ORDER BY word_similarity(%(n)s, he_norm(p.first_name_he || ' ' || p.last_name_he)) DESC LIMIT 10""", {"n": n, "like": f"%{n}%"})]
+                 AND {LISTED_PERSON} {member_scope}
+               ORDER BY word_similarity(%(n)s, he_norm(p.first_name_he || ' ' || p.last_name_he)) DESC LIMIT 10""", {"term": term, "n": n, "like": f"%{n}%"})]
         factions = [FactionRef(**r) for r in conn.execute(
             f"""SELECT f.knesset_faction_id AS id, f.name_he, f.term_number AS term FROM faction f
                WHERE (he_norm(f.name_he) LIKE %(like)s OR EXISTS (SELECT 1 FROM faction_label l WHERE l.faction_id = f.id
                                                                      AND l.language = 'he' AND he_norm(l.short_name) LIKE %(like)s))
-                 AND {LISTED_FACTION}
-               ORDER BY f.term_number DESC LIMIT 10""", {"like": f"%{n}%"})]
+                 AND {LISTED_FACTION} {faction_scope}
+               ORDER BY f.term_number DESC LIMIT 10""", {"term": term, "like": f"%{n}%"})]
         topics = [topic_summary(r) for r in conn.execute(
-            f"""{TOPIC_SELECT} WHERE EXISTS (SELECT 1 FROM topic_alias a WHERE a.topic_id = t.id AND a.language = 'he' AND he_norm(a.alias) = %s)
-                ORDER BY t.sort""", (n,))]
+            f"""{topic_select(term is not None)} WHERE EXISTS (SELECT 1 FROM topic_alias a WHERE a.topic_id = t.id AND a.language = 'he' AND he_norm(a.alias) = %(n)s)
+                ORDER BY t.sort""", {"term": term, "n": n})]
     if script == "number":
         num = int(q.strip())
         if section != "votes":
             bills = [bill_summary(r) for r in conn.execute(
-                f"{BILL_SELECT} WHERE b.knesset_bill_id = %(n)s OR b.private_number = %(n)s OR b.bill_number = %(n)s LIMIT 20", {"n": num})]
+                f"{BILL_SELECT} WHERE (%(term)s::int IS NULL OR b.term_number = %(term)s) AND "
+                "(b.knesset_bill_id = %(n)s OR b.private_number = %(n)s OR b.bill_number = %(n)s) LIMIT 20", {"n": num, "term": term})]
         if section != "bills":
-            votes = _votes(conn, [num])
+            votes = [v for v in _votes(conn, [num]) if term is None or v.term == term]
     elif tq := title_query(q):
         if names:
-            laws = _known_laws(conn, q, SCRIPT_LANG.get(script, "he"))
+            laws = _known_laws(conn, q, SCRIPT_LANG.get(script, "he"), term)
         # a similar spelling of a title only when the query is no one's name: "ביבי" must not list bills
-        bills, bills_total, votes, votes_total, match = _titles(conn, tq, similar=not (members or factions), section=section, offset=offset)
+        bills, bills_total, votes, votes_total, match = _titles(conn, tq, similar=not (members or factions), section=section, offset=offset, term=term)
         if laws and match != "all":   # the law known by this name is the answer; titles with one of its words are noise
             bills, bills_total, votes, votes_total, match = [], None, [], None, None
     return {"data": SearchResult(topics=topics, laws=laws, bills=bills, bills_total=bills_total, votes=votes, votes_total=votes_total, match=match,
                                  members=[SearchMember(**m) for m in members], factions=factions, script=script),
-            "meta": Meta(filters={"q": q, "section": section, "offset": offset})}
+            "meta": Meta(filters={"q": q, "section": section, "offset": offset, "term": term})}

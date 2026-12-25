@@ -45,7 +45,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
   const terms = [...new Set(member.terms)].sort((a, b) => b - a);
   const latest = terms[0] ?? null;
   const term = sp.term === "all" ? null : terms.find((n) => String(n) === sp.term) ?? latest;
-  const termParam = term === latest ? undefined : term === null ? "all" : String(term);   // kept in every link of the page
+  const termParam = term === null ? "all" : String(term);   // kept in every link of the page
   const scope = term ? { term: String(term) } : {};
   const [votes, topics, scoped, key] = await Promise.all([
     getMemberVotes(id, { ...filter, ...scope, topic, cursor, limit: "30" }), listTopics(),
@@ -86,7 +86,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
           )}
           {faction && (
             <p>{term && term !== latest ? d.factionIn(term) : current ? d.currentFaction : d.lastFaction}{" "}
-              <Link href={`/factions/${faction.id}`}><FactionName f={faction} /></Link>
+              <Link href={`/factions/${faction.id}?term=${faction.term}`}><FactionName f={faction} /></Link>
               {(!term || term === latest) && <span className="small muted"> · {t.d.common.term(faction.term)}</span>}
             </p>
           )}
@@ -97,7 +97,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
         <p className={`small ${styles.terms}`}>
           <span className="muted">{t.d.common.termLabel}: </span>
           {terms.map((n) => (n === term ? <strong key={n} className="num">{n}</strong>
-            : <Link key={n} href={withParams(base, { term: n === latest ? undefined : String(n) })} scroll={false} className="num">{n}</Link>))}
+            : <Link key={n} href={withParams(base, { term: String(n) })} scroll={false} className="num">{n}</Link>))}
           {term === null ? <strong>{t.d.common.allTerms}</strong> : <Link href={withParams(base, { term: "all" })} scroll={false}>{t.d.common.allTerms}</Link>}
         </p>
       )}
@@ -137,7 +137,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
                     <ChoiceMark choice={v.choice} text={t.ballot(v.choice, v.participation)} />
                   </span>
                   <span className={styles.keyVote}>
-                    <Link href={`/votes/${v.vote.id}`}><Title he={v.vote.title_he} t={v.vote} compact /></Link>
+                    <Link href={`/votes/${v.vote.id}?term=${v.vote.term}`}><Title he={v.vote.title_he} t={v.vote} compact /></Link>
                     <span className="small muted">{t.date(v.vote.occurred_on)}{out && ` · ${out.text}`}</span>
                   </span>
                 </li>
@@ -189,7 +189,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
         <RateStat label={d.participation} rate={s.participation} unit={d.participationUnit} />
         <Stat label={d.bills} value={s.bills_initiated} detail={d.billsDetail(s.bills_joined)} />
       </Stats>
-      <p className="small"><Link href={`/compare?kind=members&a=${id}`}>{d.compareLink}</Link></p>
+      <p className="small"><Link href={`/compare?kind=members&a=${id}${term ? "&term=" + term : ""}`}>{d.compareLink}</Link></p>
       <p className="note">{d.note}</p>
 
       <section className="card">
@@ -200,7 +200,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
             <tbody>
               {member.factions.map((f) => (
                 <tr key={`${f.faction.id}-${f.valid_from}`}>
-                  <td><Link href={`/factions/${f.faction.id}`}><FactionName f={f.faction} he="inline" /></Link></td>
+                  <td><Link href={`/factions/${f.faction.id}?term=${f.faction.term}`}><FactionName f={f.faction} he="inline" /></Link></td>
                   <td className="num">{f.faction.term}</td>
                   <td className="small">{t.period(f.valid_from, f.valid_to)}</td>
                 </tr>

@@ -19,8 +19,8 @@ export interface MatchLabels {
   stand: Record<Stand, string>; choice: Record<string, string>; sidesFor: string; sidesAgainst: string; sidesNote: string; aiSummary: string;
 }
 
-export function MatchQuiz({ votes, parties, initial, initialStep, locale, labels }:
-  { votes: MatchVote[]; parties: MatchParty[]; initial: string; initialStep: string; locale: string; labels: MatchLabels }) {
+export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, labels }:
+  { term: number; votes: MatchVote[]; parties: MatchParty[]; initial: string; initialStep: string; locale: string; labels: MatchLabels }) {
   const [answers, setAnswers] = useState<Answer[]>(() => parseAnswers(initial, votes.length));
   const [index, setIndex] = useState(() => {
     const length = parseAnswers(initial, votes.length).length;
@@ -118,7 +118,7 @@ export function MatchQuiz({ votes, parties, initial, initialStep, locale, labels
         <section key={label}><h3>{label} ({indices.length})</h3>
           {indices.length === 0 ? <p className="small muted">{labels.noItems}</p> : <ul className={styles.answers}>
             {indices.map((i) => <li key={votes[i].id}>
-              <a href={`/${locale}/votes/${votes[i].id}`} dir="auto">{votes[i].title ?? votes[i].title_he} · {votes[i].date}</a>
+              <a href={`/${locale}/votes/${votes[i].id}?term=${term}`} dir="auto">{votes[i].title ?? votes[i].title_he} · {votes[i].date}</a>
               <p className="small">{labels.yours}: {mine(i)} · {labels.partyChoice}: {labels.stand[votes[i].stands[p.id] ?? "missing"]}</p>
             </li>)}
           </ul>}
@@ -133,7 +133,7 @@ export function MatchQuiz({ votes, parties, initial, initialStep, locale, labels
     <ol className={styles.ranking}>
       {ranked.map((p) => <li key={p.id} className={styles.party}>
         <div className={styles.partyHead}>
-          <strong><span className="num">{p.rank}. </span><a href={`/${locale}/factions/${p.id}`}>{p.name}</a> {p.tied && <span className="badge">{labels.tied}</span>}</strong>
+          <strong><span className="num">{p.rank}. </span><a href={`/${locale}/factions/${p.id}?term=${term}`}>{p.name}</a> {p.tied && <span className="badge">{labels.tied}</span>}</strong>
           <span className="num">{labels.agree[p.comparable][p.agreed.length]}</span>
         </div>
         <div className={styles.bar} aria-hidden><span style={{ width: `${100 * p.share}%` }} /></div>
@@ -144,7 +144,7 @@ export function MatchQuiz({ votes, parties, initial, initialStep, locale, labels
     {unranked.length > 0 && <details><summary>{labels.unranked} ({unranked.length})</summary>
       <p className="small muted">{labels.insufficient}</p>
       <ul className={styles.ranking}>{unranked.map((p) => <li key={p.id} className={styles.party}>
-        <a href={`/${locale}/factions/${p.id}`}>{p.name}</a>
+        <a href={`/${locale}/factions/${p.id}?term=${term}`}>{p.name}</a>
         <p className="small">{labels.coverage[p.comparable]}</p>
         {breakdown(p)}
       </li>)}</ul>
@@ -158,8 +158,8 @@ export function MatchQuiz({ votes, parties, initial, initialStep, locale, labels
       <ol className={styles.answers}>
         {votes.map((v, i) => <li key={v.id}>
           {v.title
-            ? <><a href={`/${locale}/votes/${v.id}`} dir="auto">{v.title}</a><span className={`he ${styles.answerTr} small`} lang="he" dir="rtl">{v.title_he}</span></>
-            : <a href={`/${locale}/votes/${v.id}`} className="he" lang="he" dir="rtl">{v.title_he}</a>}
+            ? <><a href={`/${locale}/votes/${v.id}?term=${term}`} dir="auto">{v.title}</a><span className={`he ${styles.answerTr} small`} lang="he" dir="rtl">{v.title_he}</span></>
+            : <a href={`/${locale}/votes/${v.id}?term=${term}`} className="he" lang="he" dir="rtl">{v.title_he}</a>}
           <p className="small muted">{labels.yours}: {mine(i)} · {labels.passed}: {v.outcome} ({v.line})</p>
           <button type="button" onClick={() => { setIndex(i); setEditing(true); }}>{labels.edit} · {labels.progress[i]}</button>
         </li>)}

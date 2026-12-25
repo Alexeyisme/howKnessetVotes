@@ -17,9 +17,9 @@ from fastapi import FastAPI, HTTPException, Query
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
-from hkv.api.common import (COUNT_COLUMNS, COUNTS_NOTE, DEFAULT_DB, VOTE_FROM, VOTE_SELECT, Ballot, BallotList, Conn, FactionBreakdown, FactionWithoutRecords, Meta,
+from hkv.api.common import (COUNT_COLUMNS, COUNTS_NOTE, DEFAULT_DB, VOTE_FROM, VOTE_SELECT, Ballot, BallotList, Conn, FactionBreakdown, FactionWithoutRecords, MemberWithoutRecord, Meta,
                             MotionType, OfficialTotals, Stage, VoteDetail, VoteDetailResponse, VoteList, attach_sides, counts, majority, mentioned_bills,
-                            vote_summary)
+                            title_query, vote_summary)
 from hkv.api.entities import router
 from hkv.api.names import with_names
 from hkv.api.suggestions import router as suggestions_router
@@ -53,7 +53,7 @@ def create_app(database_url: str | None = None) -> FastAPI:
         bill: Annotated[list[int] | None, Query(description="Knesset bill ID")] = None,
         faction: Annotated[list[int] | None, Query(description="Knesset faction ID: votes with at least one roll-call record of the faction")] = None,
         person: Annotated[list[int] | None, Query(description="Knesset person ID: votes with a roll-call record of the person")] = None,
-        q: Annotated[str | None, Query(min_length=2, description="Substring of the Hebrew title")] = None,
+        q: Annotated[str | None, Query(min_length=2, description="Title words in Hebrew or an available English, Russian or Arabic translation")] = None,
         topic: Annotated[list[str] | None, Query(description="Topic slug (rule-based, inherited from the bill)")] = None,
         contested: Annotated[bool, Query(description="only votes where the coalition and opposition majorities differed")] = False,
         factions_opposed: Annotated[bool, Query(description="only votes where some factions' majorities voted for and others' against (needs no coalition)")] = False,
@@ -89,7 +89,13 @@ def create_app(database_url: str | None = None) -> FastAPI:
             where.append("EXISTS (SELECT 1 FROM ballot x JOIN person p ON p.id = x.person_id WHERE x.vote_id = v.id AND p.knesset_person_id = ANY(%(person)s))")
             params["person"] = person
         if q:
-            where.append("v.title_he ILIKE %(q)s"); params["q"] = f"%{q}%"
+            # A filter must match every word, even when the broader search would offer partial matches.
+            if query := title_query(q):
+                where.append(query.levels[0].cond("v"))
+                params.update(query.params)
+            else:
+                where.append("strpos(v.title_he, %(q)s) > 0")
+                params["q"] = q
         if topic:
             where.append("""EXISTS (SELECT 1 FROM vote_subject s JOIN bill_topic bt ON bt.bill_id = s.bill_id JOIN topic t ON t.id = bt.topic_id
                                     WHERE s.vote_id = v.id AND t.slug = ANY(%(topic)s) AND bt.review_state <> 'rejected')""")
@@ -145,13 +151,39 @@ def create_app(database_url: str | None = None) -> FastAPI:
         unresolved = conn.execute(
             "SELECT count(*) AS n FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE v.knesset_vote_id = %s AND b.faction_id IS NULL",
             (vote_id,)).fetchone()["n"]
-        # factions that sat in the Knesset that day and have no record here; a vote without a roll call lists none
-        silent = conn.execute(
-            """SELECT f.knesset_faction_id, f.name_he, count(*) AS members
-               FROM vote v JOIN faction_membership m ON m.valid @> v.occurred_on
-               JOIN faction f ON f.id = m.faction_id AND f.term_number = v.term_number
-               WHERE v.knesset_vote_id = %s AND NOT EXISTS (SELECT 1 FROM ballot b WHERE b.vote_id = v.id AND b.faction_id = f.id)
-               GROUP BY 1, 2 ORDER BY count(*) DESC, 2""", (vote_id,)).fetchall() if detail.roll_call.total_records else []
+        # Mandates establish who sat that day. Join ballots by person even if the
+        # recorded faction is unresolved or changed on the day of the vote.
+        roster = conn.execute(
+            """SELECT p.knesset_person_id, p.first_name_he || ' ' || p.last_name_he AS name_he,
+                      f.knesset_faction_id, f.name_he AS faction_name, b.id IS NULL AS missing,
+                      b.id IS NOT NULL AND b.faction_id IS DISTINCT FROM f.id AS conflict
+               FROM vote v JOIN mandate m ON m.term_number = v.term_number AND m.valid @> v.occurred_on
+               JOIN person p ON p.id = m.person_id
+               LEFT JOIN faction_membership fm ON fm.person_id = p.id AND fm.valid @> v.occurred_on
+               LEFT JOIN faction f ON f.id = fm.faction_id AND f.term_number = v.term_number
+               LEFT JOIN ballot b ON b.vote_id = v.id AND b.person_id = p.id
+               WHERE v.knesset_vote_id = %s ORDER BY f.name_he, p.last_name_he, p.first_name_he""",
+            (vote_id,)).fetchall() if detail.roll_call.total_records else []
+        missing, seats, matched, names = [], {}, {}, {}
+        conflicts = set()
+        for member in roster:
+            fid = member["knesset_faction_id"]
+            if member["missing"]:
+                missing.append(MemberWithoutRecord(person_id=member["knesset_person_id"],
+                                                   name_he=member["name_he"].strip(), faction_id=fid))
+            if fid is not None:
+                names[fid] = member["faction_name"].strip()
+                seats[fid] = seats.get(fid, 0) + 1
+                if member["conflict"]:
+                    conflicts.add(fid)
+                elif not member["missing"]:
+                    matched[fid] = matched.get(fid, 0) + 1
+        # Suppress denominators where the dated roster cannot reconcile the records.
+        recorded = {f["knesset_faction_id"]: f["n_total"] for f in factions}
+        for fid in list(seats):
+            if fid in conflicts or matched.get(fid, 0) != recorded.get(fid, 0):
+                del seats[fid]
+        silent = sorted(seats.keys() - recorded.keys(), key=lambda fid: (-seats[fid], names[fid]))
         # compare with the official totals only the records the legacy source says were counted
         counted = conn.execute(
             """SELECT count(*) FILTER (WHERE b.choice = 'for') AS f, count(*) FILTER (WHERE b.choice = 'against') AS a,
@@ -175,10 +207,12 @@ def create_app(database_url: str | None = None) -> FastAPI:
                     """SELECT count(*) AS n FROM ballot b JOIN vote v ON v.id = b.vote_id
                        WHERE v.knesset_vote_id = %s AND b.counted_in_official_total IS FALSE""", (vote_id,)).fetchone()["n"],
                 by_faction=[FactionBreakdown(faction_id=f["knesset_faction_id"], name_he=f["name_he"].strip(), counts=counts(f),
+                                             seats=seats.get(f["knesset_faction_id"]),
                                              majority=majority(counts(f)), ambiguous_records=f["ambiguous"],
                                              alignment=f["alignment"]) for f in factions],
-                factions_without_records=[FactionWithoutRecords(faction_id=f["knesset_faction_id"], name_he=f["name_he"].strip(),
-                                                                members=f["members"]) for f in silent],
+                members_without_records=missing,
+                factions_without_records=[FactionWithoutRecords(faction_id=fid, name_he=names[fid],
+                                                                members=seats[fid]) for fid in silent],
                 unresolved_faction_records=unresolved,
                 mentioned_bills=[] if detail.bills else mentioned_bills(conn, detail.title_he),
             ),

@@ -94,7 +94,7 @@ export async function VoteLine({ vote, children }: { vote: VoteSummary; children
           {t.date(vote.occurred_on)} · {vote.stage ? t.d.stage[vote.stage] : "—"}
           {vote.subject_he && <> · <He>{bidiSafe(vote.subject_he)}</He></>}
         </span>
-        <Link href={`/votes/${vote.id}`} className={styles.voteTitle}><Title he={vote.title_he} t={vote} compact /></Link>
+        <Link href={`/votes/${vote.id}?term=${vote.term}`} className={styles.voteTitle}><Title he={vote.title_he} t={vote} compact /></Link>
       </div>
       {children && <div className={styles.voteSide}>{children}</div>}
     </li>

@@ -12,7 +12,7 @@ import { SearchBox, type SearchBoxLabels } from "./SearchBox";
 const PRIMARY = 4;
 
 export function SiteHeader({ locale, brand, language, navigation, more, items, search, terms, termLabel, allTerms }:
-  { locale: Locale; brand: string; language: string; navigation: string; more: string; items: [string, string, string?][]; search: SearchBoxLabels; terms: { value: string; label: string; dates: string }[]; termLabel: string; allTerms: string }) {
+  { locale: Locale; brand: string; language: string; navigation: string; more: string; items: [string, string, string?][]; search: SearchBoxLabels; terms: { value: string; label: string; dates: string; start: string; end: string | null }[]; termLabel: string; allTerms: string }) {
   const pathname = usePathname();
   const router = useRouter();
   const params = useSearchParams();
@@ -28,8 +28,8 @@ export function SiteHeader({ locale, brand, language, navigation, more, items, s
           <Link href={localize(locale, sectionPath("", term))} className="brand">{brand}</Link>
           <div className="header-tools">
             {path !== "/" && <>
-              <div className="header-search"><SearchBox locale={locale} action={localize(locale, "/search")} labels={search} /></div>
-              <Link href={localize(locale, "/search")} className="header-search-icon" aria-label={search.label}>
+              <div className="header-search"><SearchBox term={term} locale={locale} action={localize(locale, "/search")} labels={search} /></div>
+              <Link href={localize(locale, sectionPath("search", term))} className="header-search-icon" aria-label={search.label}>
                 <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
                   <circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" />
                 </svg>
@@ -50,10 +50,11 @@ export function SiteHeader({ locale, brand, language, navigation, more, items, s
           </div>
         </div>
         {terms.length > 0 && <div className="term-scope">
-          <label>{termLabel} <select value={term ?? ""} onChange={e => router.push(localize(locale, switchTerm(path, query, e.target.value)))}>
+          <label>{termLabel} <select value={term ?? ""} onChange={e => router.push(localize(locale, switchTerm(path, query, e.target.value, terms.find(x => x.value === e.target.value))))}>
             <option value="">{allTerms}</option>
-            {terms.map(x => <option key={x.value} value={x.value}>{x.label} · {x.dates}</option>)}
+            {terms.map(x => <option key={x.value} value={x.value} title={x.dates}>{x.label} · {"\u2066"}{x.start.slice(0, 4)}{x.end ? "–" + x.end.slice(0, 4) : ""}{"\u2069"}</option>)}
           </select></label>
+          {term && <span className="term-dates">{terms.find(x => x.value === term)?.dates}</span>}
         </div>}
         <nav className="nav" aria-label={navigation}>
           {items.map(([key, label, short], i) => (

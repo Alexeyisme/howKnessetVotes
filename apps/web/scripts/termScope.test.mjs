@@ -16,3 +16,12 @@ test("vote filters validate calendar dates and preserve Hebrew titles", () => {
     { term: "25", q: "חוק", date_from: "2024-02-29" });
   assert.deepEqual(voteFilters({ term: "all", q: "א", date_from: ["x"], date_to: "2024-13-01" }), {});
 });
+
+test("a term change clears disjoint dates but retains overlapping ranges and the title", () => {
+  const range = { start: "2022-11-15", end: "2026-11-10" };
+  for (const date of ["date_to=2022-11-14", "date_from=2026-11-10"]) {
+    assert.equal(switchTerm("/votes", "q=law&" + date, "25", range), "/votes?q=law&term=25");
+  }
+  assert.equal(switchTerm("/votes", "date_to=2022-11-15", "25", range), "/votes?date_to=2022-11-15&term=25");
+  assert.equal(switchTerm("/topics/family", "term=25&view=all&cursor=X", "24"), "/topics/family?view=all&term=24");
+});

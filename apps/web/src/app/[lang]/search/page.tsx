@@ -1,3 +1,4 @@
+import { sectionPath, termNumber } from "@/lib/termScope";
 import { termRanges } from "@/lib/terms";
 import type { Metadata } from "next";
 import Link from "@/components/Link";
@@ -22,17 +23,19 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
   const t = await getT();
   const d = t.d.search;
   const sp = await searchParams;
+  const term = termNumber(sp.term);
+  const suffix = term ? "?term=" + term : "";
   const q = typeof sp.q === "string" ? sp.q.trim() : "";
   const section = sp.section === "bills" || sp.section === "votes" ? sp.section : null;
   const page = Math.max(1, Math.min(200, Number(typeof sp.page === "string" ? sp.page : 1) || 1));
   const ok = q.length >= 2;
   const [found, parties] = !ok ? [null, []]
-    : section ? [(await search(q, { section, offset: String((page - 1) * PAGE) })).data, []]
-    : await Promise.all([search(q).then((x) => x.data), listParties().then((x) => x.data)]);
+    : section ? [(await search(q, { term, section, offset: String((page - 1) * PAGE) })).data, []]
+    : await Promise.all([search(q, { term }).then((x) => x.data), term ? [] : listParties().then((x) => x.data)]);
   // an answer cached from the API before it had these lists (the minutes around a deploy)
   const r = found && { ...found, votes: found.votes ?? [], laws: found.laws ?? [] };
   const empty = r && !r.topics.length && !r.bills.length && !r.votes.length && !r.laws.length && !r.members.length && !r.factions.length;
-  const topics = empty && !section ? (await listTopics()).data.filter((x) => x.bills > 0).sort((a, b) => b.bills - a.bills).slice(0, 10) : [];
+  const topics = empty && !section ? (await listTopics(term)).data.filter((x) => x.bills > 0).sort((a, b) => b.bills - a.bills).slice(0, 10) : [];
 
   // "likud" matched ten factions (one per Knesset); the visitor wants one party. Group faction hits by party and show
   // one card per party; factions that belong to no party (none in practice) keep their own row.
@@ -48,10 +51,10 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
   const known = new Set((r?.laws ?? []).flatMap((l) => l.bills.map((b) => b.id)));
   const bills = (r?.bills ?? []).filter((b) => !known.has(b.id));
 
-  const href = (p: Record<string, string>) => `/search?${new URLSearchParams({ q, ...p })}`;
+  const href = (p: Record<string, string>) => `/search?${new URLSearchParams({ q, ...(term ? { term } : {}), ...p })}`;
   const bill = (b: BillSummary) => (
     <li key={b.id}>
-      <Link href={`/bills/${b.id}`}><Title he={b.title_he} t={b} compact /></Link>
+      <Link href={`/bills/${b.id}${suffix}`}><Title he={b.title_he} t={b} compact /></Link>
       <span className="small muted">{t.d.common.term(b.term)} · {t.d.common.votesCount(b.votes)}{b.passed_third_reading && ` · ${t.d.common.passed}`}</span>
     </li>
   );
@@ -60,7 +63,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
     const rc = v.roll_call;
     return (
       <li key={v.id}>
-        <Link href={`/votes/${v.id}`}><Title he={v.title_he} t={v} compact /></Link>
+        <Link href={`/votes/${v.id}${suffix}`}><Title he={v.title_he} t={v} compact /></Link>
         <span className="small muted num">
           {t.date(v.occurred_on)}{out && <> · <strong className={styles.verdict} data-accepted={out.accepted ? "yes" : "no"}>{out.text}</strong></>}
           {rc.total_records > 0 && ` · ${t.d.rc.line(rc.for, rc.against, rc.abstain)}`}
@@ -76,7 +79,7 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
   );
   const matchNote = r?.match === "some" ? d.some : r?.match === "similar" ? d.similar : null;
   const box = (
-    <SearchBox locale={t.locale} action={t.href("/search")} large autoFocus={!ok} initial={q}
+    <SearchBox term={term} locale={t.locale} action={t.href("/search")} large autoFocus={!ok} initial={q}
                labels={{ placeholder: d.ph, label: t.d.nav.searchLabel, button: t.d.common.find, members: d.members, parties: d.factions,
                          topics: d.topics, bills: d.bills, votes: d.votes, all: t.d.common.find }} />
   );
@@ -121,11 +124,11 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
           <h2 className="section-title" style={{ marginTop: 12 }}>{d.tryTitle}</h2>
           <ul className={styles.tries}>{d.tries.map((x) => <li key={x}>{x}</li>)}</ul>
           <p className={styles.chips}>
-            {topics.map((x) => <Link key={x.slug} href={`/topics/${x.slug}`} className="chip">{t.topic(x)}</Link>)}
+            {topics.map((x) => <Link key={x.slug} href={`/topics/${x.slug}${suffix}`} className="chip">{t.topic(x)}</Link>)}
           </p>
           <p className="small" style={{ marginTop: 12 }}>
             {d.browse}{" "}
-            <Link href="/members">{t.d.nav.members}</Link> · <Link href="/parties">{t.d.nav.factions}</Link> · <Link href="/topics">{t.d.nav.topics}</Link> · <Link href="/votes">{t.d.nav.votes}</Link>
+            <Link href={sectionPath("members", term)}>{t.d.nav.members}</Link> · <Link href={sectionPath("parties", term)}>{t.d.nav.factions}</Link> · <Link href={sectionPath("topics", term)}>{t.d.nav.topics}</Link> · <Link href={sectionPath("votes", term)}>{t.d.nav.votes}</Link>
           </p>
         </section>
       )}
@@ -149,18 +152,18 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
             );
           })}
           {looseFactions.map((f) => (
-            <p key={f.id}><Link href={`/factions/${f.id}`}><FactionName f={f} he="inline" /></Link> <span className="small muted">· {t.d.common.term(f.term)}</span></p>
+            <p key={f.id}><Link href={`/factions/${f.id}${suffix}`}><FactionName f={f} he="inline" /></Link> <span className="small muted">· {t.d.common.term(f.term)}</span></p>
           ))}
         </section>
       )}
       {r && r.members.length > 0 && (
         <section className="card"><h2 className="section-title">{d.members}</h2>
-          {r.members.map((m) => <p key={m.id}><Link href={`/members/${m.id}`}><PersonName p={m} /></Link></p>)}
+          {r.members.map((m) => <p key={m.id}><Link href={`/members/${m.id}${suffix}`}><PersonName p={m} /></Link></p>)}
         </section>
       )}
       {r && r.topics.length > 0 && (
         <section className="card"><h2 className="section-title">{d.topics}</h2>
-          {r.topics.map((x) => <p key={x.slug}><Link href={`/topics/${x.slug}`}>{t.topic(x)}</Link> <span className="small muted">· {t.d.common.billsCount(x.bills)}</span></p>)}
+          {r.topics.map((x) => <p key={x.slug}><Link href={`/topics/${x.slug}${suffix}`}>{t.topic(x)}</Link> <span className="small muted">· {t.d.common.billsCount(x.bills)}</span></p>)}
         </section>
       )}
       {matchNote && (bills.length > 0 || r!.votes.length > 0) && <p className="note">{matchNote}</p>}

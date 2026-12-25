@@ -31,11 +31,11 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
   const params = { ...scope, ...(view.key === "all" ? { motion_type: ALL_MOTIONS } : view.params), cursor };
   const href = (extra: Record<string, string> = {}, key = view.key) =>
     `/compare?${new URLSearchParams({ ...scope, kind, a: String(a), b: String(b), ...(key !== FILTERS[0].key ? { view: key } : {}), ...extra })}`;
-  // The lists offer one Knesset: the one of the latest vote, or the one of faction A when a link names an earlier
+  // Unscoped members span careers. Factions belong to one term, inferred from the first
   // faction. Whatever else the link names (a member or faction of another Knesset) is added, so it has a name.
   const missing = <T,>(load: () => Promise<{ data: T }>) => load().then((r) => r.data, (e) => { if (e instanceof NotFound) return null; throw e; });
   const factionA = !term && kind === "factions" && requestedA ? await missing(() => getFaction(requestedA)) : null;
-  const listed = term ?? (factionA ? String(factionA.term) : await latestVotedTerm());
+  const listed = term ?? (kind === "members" ? undefined : factionA ? String(factionA.term) : await latestVotedTerm());
   const options: (MemberSummary | FactionSummary)[] =
     (kind === "members" ? await listMembers({ term: listed }) : await listFactions({ term: listed })).data;
   // Direct links may contain a pair from a different term. Keep legacy unscoped links working.
@@ -87,8 +87,8 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
         { href: term ? "/compare?term=" + term : "/compare", label: d.parties, current: kind === "factions" },
         { href: "/compare?kind=members" + (term ? "&term=" + term : ""), label: d.members, current: kind === "members" },
       ]} />
-      <p className="small muted">{t.d.common.term(Number(listed))}</p>
-      <form key={kind + listed} className="search" action={t.href("/compare")}>
+      <p className="small muted">{listed ? t.d.common.term(Number(listed)) : t.d.common.allTerms}</p>
+      <form key={kind + (listed ?? "all") + ":" + a + ":" + b} className="search" action={t.href("/compare")}>
         {term && <input type="hidden" name="term" value={term} />}
         <input type="hidden" name="kind" value={kind} />
         {view !== FILTERS[0] && <input type="hidden" name="view" value={view.key} />}
@@ -150,8 +150,8 @@ export default async function ComparePage({ searchParams }: PageProps<"/[lang]/c
           </section>
           <p className="small muted">
             {kind === "members"
-              ? <>{options.filter((o) => o.id === a || o.id === b).map((o) => <span key={o.id}><Link href={`/members/${o.id}`}><PersonName p={o} he="title" /></Link> · </span>)}</>
-              : <>{options.filter((o) => o.id === a || o.id === b).map((o) => <span key={o.id}><Link href={`/factions/${o.id}`}><FactionName f={o as Parameters<typeof t.faction>[0]} /></Link> · </span>)}</>}
+              ? <>{options.filter((o) => o.id === a || o.id === b).map((o) => <span key={o.id}><Link href={`/members/${o.id}?term=${term ?? "all"}`}><PersonName p={o} he="title" /></Link> · </span>)}</>
+              : <>{options.filter((o) => o.id === a || o.id === b).map((o) => <span key={o.id}><Link href={`/factions/${o.id}?term=${"term" in o ? o.term : listed}`}><FactionName f={o as Parameters<typeof t.faction>[0]} /></Link> · </span>)}</>}
           </p>
         </>
       )}

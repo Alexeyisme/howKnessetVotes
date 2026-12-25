@@ -96,7 +96,7 @@ export default async function MatchPage({ searchParams }: PageProps<"/[lang]/mat
           {shared ? <p className="muted">{d.earlier} <Link href="/match">{d.current}</Link></p>
                   : <p className="muted">{d.lead(votes.length, term)}</p>}
           <p className="small muted">{d.scoring(MIN_COMPARABLE)}</p>
-          <MatchQuiz key={votes.map((v) => v.id).join(",")} votes={votes} parties={[...parties.values()]} initial={answers}
+          <MatchQuiz term={details[0].term} key={votes.map((v) => v.id).join(",")} votes={votes} parties={[...parties.values()]} initial={answers}
                      initialStep={typeof sp.step === "string" ? sp.step : ""} locale={t.locale}
                      labels={{ question: d.question, yes: d.yes, no: d.no, skip: d.skip, resultTitle: d.resultTitle,
                                progress: votes.map((_, i) => d.progress(i + 1, votes.length)),
