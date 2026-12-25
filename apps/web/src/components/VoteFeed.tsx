@@ -38,13 +38,13 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
   const d = t.d.votes;
   const picked = FILTERS.find((f) => f.key === sp.view);
   const cursor = typeof sp.cursor === "string" ? sp.cursor : undefined;
-  const load = async (params: Record<string, string | string[] | undefined>): Promise<{ rows: Row[]; next: string | null }> => {
+  const load = async (params: Record<string, string | string[] | undefined>): Promise<{ rows: Row[]; next: string | null; total?: number | null }> => {
     if (faction) {
       const r = await getFactionVotes(faction.id, params);
       return { rows: r.data.map((x) => ({ vote: x.vote, party: x })), next: r.next_cursor };
     }
     const r = await listVotes(params);
-    return { rows: r.data.map((vote) => ({ vote })), next: r.next_cursor };
+    return { total: r.total, rows: r.data.map((vote) => ({ vote })), next: r.next_cursor };
   };
   let view = picked ?? FILTERS.find((f) => f.key === defaultView)!;
   let res = await load({ ...view.params, ...filter, cursor, limit: "30" });
@@ -64,9 +64,10 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
           view the page fell back to sits in the row, so the folded filters do not open by themselves */}
       <ViewChips current={view.key} href={href} hide={defaultView === "main" ? [] : ["main"]} lead={lead}
                  primary={lead ? ["main", "all"] : [defaultView, "contested", "all", ...(picked ? [] : [view.key])]} />
+      {res.total != null && <p className="small muted">{t.d.common.votesCount(res.total)}</p>}
       <VoteCards>
         {res.rows.map(({ vote, party }, i) => (
-          <VoteCard key={vote.id} vote={vote} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
+          <VoteCard key={vote.id} vote={vote} term={filter.term ?? keep.term} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
                     note={party && <><strong>{faction!.name}: {t.d.majority[party.majority]}</strong>{" "}
                       <span className="num muted">({t.d.rc.line(party.faction_counts.for, party.faction_counts.against, party.faction_counts.abstain)})</span></>} />
         ))}

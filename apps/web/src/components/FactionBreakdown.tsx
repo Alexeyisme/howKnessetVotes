@@ -22,7 +22,7 @@ export async function Legend() {
   );
 }
 
-export async function FactionBreakdown({ rows, ballots }: { rows: Row[]; ballots: Ballot[] }) {
+export async function FactionBreakdown({ rows, ballots, term }: { term: number; rows: Row[]; ballots: Ballot[] }) {
   const t = await getT();
   const d = t.d.breakdown;
   // One scale for all factions, so bar length compares faction participation, not just shares.
@@ -66,16 +66,19 @@ export async function FactionBreakdown({ rows, ballots }: { rows: Row[]; ballots
                 })}
               </span>
               <span className={`${styles.counts} num`}>
+                {r.seats != null && <span className={styles.turnout}>
+                  {d.castLabel} <bdi dir="ltr">{r.counts.for + r.counts.against + r.counts.abstain} / {r.seats}</bdi>
+                </span>}
                 {d.counts(r.counts)}
                 <span className={styles.majority}> — {t.d.majority[r.majority]}</span>
                 {r.ambiguous_records > 0 && <span title={d.ambiguousTitle}>{d.ambiguous(r.ambiguous_records)}</span>}
               </span>
             </summary>
-            <p className="small" style={{ padding: "0 4px" }}><Link href={`/factions/${r.faction_id}`}>{d.factionPage}</Link></p>
+            <p className="small" style={{ padding: "0 4px" }}><Link href={`/factions/${r.faction_id}?term=${term}`}>{d.factionPage}</Link></p>
             <ul className={styles.members}>
               {members.map((b) => (
                 <li key={b.person_id}>
-                  <Link href={`/members/${b.person_id}`}><PersonName p={b} he="title" /></Link>
+                  <Link href={`/members/${b.person_id}?term=${term}`}><PersonName p={b} he="title" /></Link>
                   <span className={`${styles.choice} ${b.choice ? styles[`c_${b.choice}`] : ""}`}>{t.ballot(b.choice, b.participation)}</span>
                 </li>
               ))}

@@ -79,7 +79,7 @@ async function AboutBill({ bill, vote }: { bill: BillDetail; vote: VoteDetail })
           </p>
         </>
       )}
-      <p className="small" style={{ marginTop: 8 }}><Link href={`/bills/${bill.id}`}>{t.d.vote.debateMore} →</Link></p>
+      <p className="small" style={{ marginTop: 8 }}><Link href={`/bills/${bill.id}?term=${vote.term}`}>{t.d.vote.debateMore} →</Link></p>
     </section>
   );
 }
@@ -145,10 +145,10 @@ function ballotRows(vote: VoteDetail, ballots: Ballot[], t: T): BallotRow[] {
           name_ar: b.faction_name_ar, short_ar: b.faction_short_ar, short_he: b.faction_short_he })
       : "—";
     return {
-      id: b.person_id, href: t.href(`/members/${b.person_id}`), name, nameHe: name !== b.name_he ? b.name_he : null,
+      id: b.person_id, href: t.href(`/members/${b.person_id}?term=${vote.term}`), name, nameHe: name !== b.name_he ? b.name_he : null,
       search: fold([b.name_he, b.name_ru, b.name_en, b.name_ar].filter(Boolean).join(" ")),
       factionId: b.faction_id, faction, factionHe: b.faction_name_he && faction !== b.faction_name_he ? b.faction_name_he : null,
-      factionHref: b.faction_id ? t.href(`/factions/${b.faction_id}`) : null, ambiguous: b.faction_ambiguous,
+      factionHref: b.faction_id ? t.href(`/factions/${b.faction_id}?term=${vote.term}`) : null, ambiguous: b.faction_ambiguous,
       choice: b.choice, label: t.ballot(b.choice, b.participation),
       deviates: !!b.choice && (fm === "for" || fm === "against" || fm === "abstain") && b.choice !== fm,
       note: b.counted_in_official_total === false ? t.d.ballots.notCounted : null,
@@ -157,10 +157,11 @@ function ballotRows(vote: VoteDetail, ballots: Ballot[], t: T): BallotRow[] {
   });
 }
 
-export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]">) {
+export default async function VotePage({ params, searchParams }: PageProps<"/[lang]/votes/[id]">) {
   const { vote, ballots, bill } = await load((await params).id);
   const t = await getT();
   const d = t.d.vote;
+  const scoped = (await searchParams).term === String(vote.term);
   const time = t.time(vote.occurred_at);
   const hint = vote.motion_type ? t.d.motionHint[vote.motion_type] : undefined;
   const rc = vote.roll_call;
@@ -170,6 +171,8 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
   const round = await speakerRound(vote);
   const candidate = round?.find((r) => r.vote.id === vote.id)?.candidate;
   const silent = vote.factions_without_records ?? [];
+  const missing = vote.members_without_records ?? [];
+  const factionNames = new Map([...vote.by_faction, ...silent].map(f => [f.faction_id, t.faction(f)]));
   // on a phone a long title folds to four lines (components/Clamp), so the outcome stays on the first screen
   const longTitle = titleText(vote.title_he, vote, t.locale).length > 110;
   const fs = vote.faction_sides;
@@ -221,7 +224,7 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
         {subjectTr && <p className={styles.subjectTr}>{subjectTr}</p>}
         {vote.subject_he && <p className={`${styles.subject} he`} lang="he" dir="rtl" data-second={subjectTr ? "" : undefined}>{bidiSafe(vote.subject_he)}</p>}
         {candidate && t.locale !== "he" && (
-          <p style={{ marginTop: 6 }}>{d.round.candidate} <Link href={`/members/${candidate.person_id}`}>{t.person(candidate)}</Link></p>
+          <p style={{ marginTop: 6 }}>{d.round.candidate} <Link href={`/members/${candidate.person_id}?term=${vote.term}`}>{t.person(candidate)}</Link></p>
         )}
         {round && (
           <div className={styles.verdict}>
@@ -237,7 +240,7 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
                 const c = r.vote.roll_call;
                 return (
                   <li key={r.vote.id}>
-                    {r.vote.id === vote.id ? <strong>{label}</strong> : <Link href={`/votes/${r.vote.id}`}>{label}</Link>}
+                    {r.vote.id === vote.id ? <strong>{label}</strong> : <Link href={`/votes/${r.vote.id}?term=${vote.term}`}>{label}</Link>}
                     {" — "}<span className="num">{t.d.rc.line(c.for, c.against, c.abstain)}</span>
                     {r.vote.id === vote.id && <span className="muted"> ({d.round.current})</span>}
                   </li>
@@ -268,9 +271,9 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
         )}
         {/* a visitor who came by a link to this one vote: where to go from here */}
         <nav className={styles.next} aria-label={d.next.label}>
-          {vote.bills.length === 1 && <Link href={`/bills/${vote.bills[0].id}`}>{d.next.bill}</Link>}
-          <Link href={`/votes?on=${vote.occurred_on}`}>{d.next.day(t.date(vote.occurred_on))}</Link>
-          <Link href="/match">{t.d.nav.match}</Link>
+          {vote.bills.length === 1 && <Link href={`/bills/${vote.bills[0].id}?term=${vote.term}`}>{d.next.bill}</Link>}
+          <Link href={`/votes?on=${vote.occurred_on}${scoped ? "&term=" + vote.term : ""}`}>{d.next.day(t.date(vote.occurred_on))}</Link>
+          <Link href={`/match?term=${vote.term}`}>{t.d.nav.match}</Link>
           <ShareButton label={d.next.share} copied={d.next.copied} title={titleText(vote.title_he, vote, t.locale)} />
         </nav>
       </header>
@@ -296,7 +299,7 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
           <p className="small" style={{ marginTop: 10 }}>
             {d.mentioned}{" "}
             {vote.mentioned_bills!.map((b) => (
-              <Link key={b.id} href={`/bills/${b.id}`}><Title he={b.title_he} t={b} compact /></Link>
+              <Link key={b.id} href={`/bills/${b.id}?term=${vote.term}`}><Title he={b.title_he} t={b} compact /></Link>
             ))}
           </p>
         )}
@@ -304,7 +307,7 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
           <p className="small" style={{ marginTop: 10 }}>
             {d.bill}{" "}
             {vote.bills.map((b) => (
-              <Link key={b.id} href={`/bills/${b.id}`}><Title he={b.title_he} t={b} compact /></Link>
+              <Link key={b.id} href={`/bills/${b.id}?term=${vote.term}`}><Title he={b.title_he} t={b} compact /></Link>
             ))}
           </p>
         )}
@@ -330,12 +333,12 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
             </div>
           )}
           <Legend />
-          <FactionBreakdown rows={vote.by_faction} ballots={ballots} />
+          <FactionBreakdown term={vote.term} rows={vote.by_faction} ballots={ballots} />
           {/* factions the table cannot show: they sat in the Knesset that day and have no record in this vote */}
           {silent.length > 0 && (
             <p className="note" style={{ marginTop: 10 }}>
               {t.d.breakdown.noRecords(silent.length)}{" "}
-              {silent.map((f, n) => <span key={f.faction_id}>{n > 0 && ", "}<Link href={`/factions/${f.faction_id}`}>{t.faction(f)}</Link></span>)}.{" "}
+              {silent.map((f, n) => <span key={f.faction_id}>{n > 0 && ", "}<Link href={`/factions/${f.faction_id}?term=${vote.term}`}>{t.faction(f)}</Link> <bdi dir="ltr">0 / {f.members}</bdi></span>)}.{" "}
               {t.d.breakdown.noRecordsNote}
             </p>
           )}
@@ -343,6 +346,21 @@ export default async function VotePage({ params }: PageProps<"/[lang]/votes/[id]
             <p className="note" style={{ marginTop: 10 }}>{d.unresolved(vote.unresolved_faction_records)}</p>
           )}
         </section>
+      )}
+
+      {hasRollCall && missing.length > 0 && (
+        <details className={`card ${styles.details}`}>
+          <summary className="section-title">{t.d.breakdown.missingMembers} ({missing.length})</summary>
+          <p className="small muted">{t.d.breakdown.noRecordsNote}</p>
+          <ul className={styles.missing}>
+            {missing.map(m => (
+              <li key={m.person_id}>
+                <Link href={`/members/${m.person_id}?term=${vote.term}`}><bdi>{t.person(m)}</bdi></Link>
+                {m.faction_id && factionNames.has(m.faction_id) && <> · <bdi>{factionNames.get(m.faction_id)}</bdi></>}
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
 
       {/* the full list is long (up to 120 rows); closed by default, the count tells what is inside */}

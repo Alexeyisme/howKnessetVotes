@@ -66,6 +66,7 @@ export interface FactionNames {
 }
 
 export interface FactionBreakdown extends FactionNames {
+  seats?: number | null;
   faction_id: number;
   counts: Counts;
   majority: Majority;
@@ -78,6 +79,7 @@ export interface VoteDetail extends VoteSummary {
   totals_match: boolean | null;
   excluded_from_official_total: number;
   by_faction: FactionBreakdown[];
+  members_without_records?: (PersonNames & { person_id: number; faction_id: number | null })[];
   /** factions that had members on the vote date and have no record in this vote (no record is not a choice) */
   factions_without_records?: (FactionNames & { faction_id: number; members: number })[];
   /** a vote not on a bill: voted bills whose name its title contains (text containment, so "named in the title") */
@@ -143,7 +145,7 @@ export function listVotes(params: Record<string, string | string[] | undefined>)
   for (const [k, v] of Object.entries(params)) {
     for (const item of Array.isArray(v) ? v : v ? [v] : []) qs.append(k, item);
   }
-  return get<{ data: VoteSummary[]; meta: Meta; next_cursor: string | null }>(`/api/v1/votes?${qs}`);
+  return get<{ data: VoteSummary[]; total?: number | null; meta: Meta; next_cursor: string | null }>(`/api/v1/votes?${qs}`);
 }
 
 // -- members, factions, bills -------------------------------------------------------------------
@@ -432,7 +434,7 @@ export interface Comparison {
 export const compareMembers = (a: number, b: number, p: Params = {}) => get<{ data: Comparison; meta: Meta }>(`/api/v1/compare/members${qs({ ...p, a: String(a), b: String(b) })}`);
 export const compareFactions = (a: number, b: number, p: Params = {}) => get<{ data: Comparison; meta: Meta }>(`/api/v1/compare/factions${qs({ ...p, a: String(a), b: String(b) })}`);
 
-export const listTopics = () => get<{ data: TopicSummary[]; meta: Meta }>(`/api/v1/topics`);
-export const getTopic = (slug: string) => get<{ data: TopicDetail; meta: Meta }>(`/api/v1/topics/${encodeURIComponent(slug)}`);
+export const listTopics = (term?: string) => get<{ data: TopicSummary[]; meta: Meta }>(`/api/v1/topics${qs({ term })}`);
+export const getTopic = (slug: string, term?: string) => get<{ data: TopicDetail; meta: Meta }>(`/api/v1/topics/${encodeURIComponent(slug)}${qs({ term })}`);
 /** `section` and `offset`: one list of the results, 50 per page (every result is reachable). */
 export const search = (q: string, p: Params = {}) => get<{ data: SearchResult; meta: Meta }>(`/api/v1/search${qs({ ...p, q })}`);

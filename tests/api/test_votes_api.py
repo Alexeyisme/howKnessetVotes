@@ -74,3 +74,64 @@ def test_bills_named_in_a_title(client, url):
         assert mentioned_bills(conn, quoted[5:25]) == []           # a part of the name is not the name
     assert client.get("/api/v1/votes/37689").json()["data"]["mentioned_bills"] == []
     assert client.get("/api/v1/votes/46699").json()["data"]["mentioned_bills"] == []
+
+
+def test_term_and_total_before_paging(client):
+    params = {"term": 25, "include_total": True, "limit": 1, "min_cast": 1}
+    first = client.get("/api/v1/votes", params=params).json()
+    assert first["total"] == 3 and first["meta"]["filters"]["term"] == 25
+    second = client.get("/api/v1/votes", params={**params, "cursor": first["next_cursor"]}).json()
+    assert second["total"] == 3 and first["data"] != second["data"]
+    empty = client.get("/api/v1/votes?term=24&include_total=true").json()
+    assert empty["total"] == 0 and not empty["data"]
+
+
+def test_roster_excludes_every_record_and_uses_vote_date(new_database):
+    url = new_database()
+    ingest(url, SLICE)
+    with TestClient(create_app(url)) as api:
+        def detail():
+            return api.get("/api/v1/votes/37689").json()["data"]
+
+        original = detail()
+        voters = api.get("/api/v1/votes/37689/ballots").json()["data"]
+        likud = [b["person_id"] for b in voters if b["faction_id"] == 1096]
+        assert len(likud) == 32
+        assert next(f["seats"] for f in original["by_faction"] if f["faction_id"] == 1096) == 32
+        with psycopg.connect(url) as conn:
+            for person, choice, participation in [(likud[0], None, "present_not_voting"), (likud[1], "abstain", "cast")]:
+                conn.execute("""UPDATE ballot SET choice=%s, participation=%s FROM vote v, person p
+                                WHERE vote_id=v.id AND v.knesset_vote_id=37689 AND person_id=p.id AND p.knesset_person_id=%s""",
+                             (choice, participation, person))
+            conn.execute("""DELETE FROM ballot USING vote v, person p WHERE vote_id=v.id AND v.knesset_vote_id=37689
+                            AND person_id=p.id AND p.knesset_person_id=%s""", (likud[2],))
+        changed = detail()
+        missing = {m["person_id"] for m in changed["members_without_records"]}
+        assert missing == {m["person_id"] for m in original["members_without_records"]} | {likud[2]}
+        assert not missing.intersection(likud[:2])
+        faction = next(f for f in changed["by_faction"] if f["faction_id"] == 1096)
+        assert faction["seats"] == 32 and faction["counts"]["total_records"] == 31
+        with psycopg.connect(url) as conn:
+            conn.execute("""DELETE FROM ballot USING vote v, faction f WHERE vote_id=v.id AND v.knesset_vote_id=37689
+                            AND faction_id=f.id AND f.knesset_faction_id=1096""")
+        assert any(f["faction_id"] == 1096 and f["members"] == 32 for f in detail()["factions_without_records"])
+        with psycopg.connect(url) as conn:
+            conn.execute("DELETE FROM ballot USING vote v WHERE vote_id=v.id AND v.knesset_vote_id=37689")
+        empty = detail()
+        assert empty["members_without_records"] == empty["factions_without_records"] == []
+
+
+def test_vote_title_translations_with_term_and_dates(new_database):
+    url = new_database()
+    ingest(url, SLICE)
+    titles = {"en": "Government eligibility", "ru": "Полномочия министров", "ar": "صلاحيات الوزراء"}
+    with psycopg.connect(url) as conn:
+        for lang, title in titles.items():
+            conn.execute("""INSERT INTO text_translation (source_sha256, language, text)
+                            SELECT title_sha(title_he), %s, %s FROM vote WHERE knesset_vote_id=37689""", (lang, title))
+    with TestClient(create_app(url)) as api:
+        for q in [*titles.values(), "הממשלה"]:
+            params = {"q": q, "term": 25, "date_to": "2022-12-13", "include_total": True}
+            result = api.get("/api/v1/votes", params=params).json()
+            assert result["total"] == 1 and result["data"][0]["id"] == 37689
+            assert not api.get("/api/v1/votes", params={**params, "term": 24}).json()["data"]

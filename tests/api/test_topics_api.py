@@ -59,3 +59,20 @@ def test_search_hebrew_normalised_and_numbers(client):
     assert [b["id"] for b in search(client, "חוק־יסוד")["bills"]] == [2196976]  # maqaf in the query
     assert [b["id"] for b in search(client, "2229019")["bills"]] == [2229019]
     assert search(client, "בן גביר")["members"][0]["id"] == 30811
+
+
+def test_topic_counts_and_recent_bills_follow_term(client):
+    for term, expected in [(24, 0), (25, 1)]:
+        topics = client.get("/api/v1/topics", params={"term": term}).json()["data"]
+        topic = client.get("/api/v1/topics/family", params={"term": term}).json()["data"]
+        assert next(t["bills"] for t in topics if t["slug"] == "family") == topic["bills"] == expected
+        assert len(topic["recent_bills"]) == expected
+        assert all(b["term"] == term for b in topic["recent_bills"])
+
+
+def test_search_scopes_numbers_titles_and_names(client):
+    for q, key in [("37689", "votes"), ("2229019", "bills"), ("כשירותם", "bills"), ("ликуд", "factions")]:
+        hits = client.get("/api/v1/search", params={"q": q, "term": 25}).json()["data"][key]
+        assert hits and all(r["term"] == 25 for r in hits)
+        assert not client.get("/api/v1/search", params={"q": q, "term": 23}).json()["data"][key]
+    assert not client.get("/api/v1/search?q=אוחנה&term=23").json()["data"]["members"]

@@ -46,7 +46,7 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
           <p className="small" style={{ marginTop: 8 }}>
             {d.topics}{" "}
             {bill.topics.map((x, n) => (
-              <span key={x.slug}>{n > 0 && ", "}<Link href={`/topics/${x.slug}`}
+              <span key={x.slug}>{n > 0 && ", "}<Link href={`/topics/${x.slug}?term=${bill.term}`}
               title={x.origin === "official" ? d.officialTitle(x.evidence ?? "") : x.evidence ? d.ruleTitle(x.evidence) : undefined}>{t.topic(x)}</Link>{x.origin === "official" && "*"}</span>
             ))}
             <span className="muted small">
@@ -82,13 +82,13 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
           <h2 className="section-title">{d.initiators}</h2>
           <p>
             {initiators.map((i, n) => (
-              <span key={i.person_id}>{n > 0 && ", "}<Link href={`/members/${i.person_id}`}><PersonName p={i} he="title" /></Link></span>
+              <span key={i.person_id}>{n > 0 && ", "}<Link href={`/members/${i.person_id}?term=${bill.term}`}><PersonName p={i} he="title" /></Link></span>
             ))}
           </p>
           {joined.length > 0 && (
             <p className="small muted" style={{ marginTop: 6 }}>
               {d.also} {joined.map((i, n) => (
-                <span key={i.person_id}>{n > 0 && ", "}<Link href={`/members/${i.person_id}`}><PersonName p={i} he="title" /></Link> ({t.d.initiatorRole[i.role]})</span>
+                <span key={i.person_id}>{n > 0 && ", "}<Link href={`/members/${i.person_id}?term=${bill.term}`}><PersonName p={i} he="title" /></Link> ({t.d.initiatorRole[i.role]})</span>
               ))}
             </p>
           )}

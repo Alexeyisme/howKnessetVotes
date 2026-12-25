@@ -65,6 +65,10 @@ a:hover { text-decoration: underline; }
 /* Header: one row (brand, search, language) plus the section nav, which scrolls sideways on phones instead of wrapping. */
 .site-header { border-bottom: 1px solid var(--hairline); background: var(--surface); position: sticky; top: 0; z-index: 10; }
 .site-header .wrap { display: grid; gap: 6px; padding-block: 10px 0; }
+.term-scope { display: flex; align-items: center; gap: 10px; font-size: .85rem; color: var(--ink-2); min-width: 0; }
+@media (max-width: 640px) { .term-dates { display: none; } }
+.term-scope label { min-width: 0; display: flex; gap: 8px; align-items: center; }
+.term-scope select { min-width: 0; max-width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--border); border-radius: 5px; padding: 4px; }
 .header-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .header-tools { display: flex; align-items: center; gap: 10px; }
 .brand { font-weight: 700; color: var(--ink); font-size: 1.0625rem; white-space: nowrap; }

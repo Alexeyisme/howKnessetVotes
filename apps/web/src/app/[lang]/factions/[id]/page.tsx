@@ -27,6 +27,7 @@ export default async function FactionPage({ params, searchParams }: PageProps<"/
   const t = await getT();
   const d = t.d.faction;
   const sp = await searchParams;
+  const term = sp.term === String(faction.term) ? sp.term : undefined;
   const split = sp.split === "1";
   const cursor = typeof sp.cursor === "string" ? sp.cursor : undefined;
   const votes = await getFactionVotes(id, { split_only: split ? "true" : undefined, cursor, limit: "30" });
@@ -84,18 +85,18 @@ export default async function FactionPage({ params, searchParams }: PageProps<"/
         <ul style={{ listStyle: "none", columns: "2 240px", columnGap: 24 }}>
           {current.map((m) => (
             <li key={`${m.person_id}-${m.valid_from}`} style={{ padding: "3px 0", breakInside: "avoid" }}>
-              <Link href={`/members/${m.person_id}`}><PersonName p={m} he="title" /></Link>
+              <Link href={`/members/${m.person_id}?term=${faction.term}`}><PersonName p={m} he="title" /></Link>
             </li>
           ))}
         </ul>
         {former.length > 0 && (
-          <details style={{ marginTop: 10 }}>
+          <details open={current.length === 0} style={{ marginTop: 10 }}>
             <summary style={{ cursor: "pointer" }} className="small">{d.former(former.length)}</summary>
             <table style={{ marginTop: 8 }}>
               <tbody>
                 {former.map((m) => (
                   <tr key={`${m.person_id}-${m.valid_from}`}>
-                    <td><Link href={`/members/${m.person_id}`}><PersonName p={m} he="title" /></Link></td>
+                    <td><Link href={`/members/${m.person_id}?term=${faction.term}`}><PersonName p={m} he="title" /></Link></td>
                     <td className="small">{t.period(m.valid_from, m.valid_to)}</td>
                   </tr>
                 ))}
@@ -108,8 +109,8 @@ export default async function FactionPage({ params, searchParams }: PageProps<"/
       <section>
         <h2 className="section-title">{d.votes}</h2>
         <Tabs items={[
-          { href: base, label: d.tabAll, current: !split },
-          { href: withParams(base, { split: "1" }), label: d.tabSplit, current: split },
+          { href: withParams(base, { term }), label: d.tabAll, current: !split },
+          { href: withParams(base, { term, split: "1" }), label: d.tabSplit, current: split },
         ]} />
         <VoteList>
           {votes.data.map((v) => {
@@ -123,7 +124,7 @@ export default async function FactionPage({ params, searchParams }: PageProps<"/
           })}
         </VoteList>
         {votes.data.length === 0 && <p className="muted">{t.d.common.noVotes}</p>}
-        <NextPage href={votes.next_cursor ? withParams(base, { split: split ? "1" : undefined, cursor: votes.next_cursor }) : null} />
+        <NextPage href={votes.next_cursor ? withParams(base, { term, split: split ? "1" : undefined, cursor: votes.next_cursor }) : null} />
       </section>
     </div>
   );

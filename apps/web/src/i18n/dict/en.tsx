@@ -147,6 +147,8 @@ export const en: Dict = {
     ],
   },
   votes: {
+    filterTitle: "Filter by title or date",
+    titleQuery: "Title in any language (2+ characters)", fromDate: "From", toDate: "To", reset: "Clear filters", invalidRange: "Start date must be on or before end date.",
     title: "Plenum votes",
     filtersLabel: "Which votes to show",
     onDay: (date) => `Votes on ${date}`,
@@ -241,6 +243,7 @@ export const en: Dict = {
       return side === "for" ? `Majority for — ${f}` : side === "against" ? `Majority against — ${f}` : `Others — ${f}`;
     },
     noRecords: (n) => `${n} ${n === 1 ? "faction has" : "factions have"} no record at all in this roll call:`,
+    missingMembers: "Members with no record", castLabel: "voted",
     noRecordsNote: "No record is not “against”, “abstained” or “absent”: the source says nothing about these members.",
   },
   ballots: {

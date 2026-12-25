@@ -143,6 +143,7 @@ class FactionBreakdown(FactionNames):
     faction_id: int
     name_he: str
     counts: Counts
+    seats: int | None = None
     majority: Literal["for", "against", "abstain", "mixed", "none"]
     ambiguous_records: int
     alignment: Literal["coalition", "opposition", "external_support", "unknown"] | None = None  # on the vote date
@@ -157,7 +158,15 @@ class FactionWithoutRecords(FactionNames):
     members: int  # its members on the vote date
 
 
+class MemberWithoutRecord(PersonNames):
+    _person_key: ClassVar[str] = "person_id"
+    person_id: int
+    name_he: str
+    faction_id: int | None
+
+
 class VoteDetail(VoteSummary):
+    members_without_records: list[MemberWithoutRecord] = []
     official_totals: OfficialTotals | None
     totals_match: bool | None  # official totals vs roll-call records counted by the source
     excluded_from_official_total: int  # records the legacy source marks as not in the official totals
@@ -196,6 +205,7 @@ class Meta(BaseModel):
 
 
 class VoteList(BaseModel):
+    total: int | None = None
     data: list[VoteSummary]
     meta: Meta
     next_cursor: str | None
@@ -237,6 +247,13 @@ def _side(column: str) -> str:
                 FROM unnest(vf.{column}) WITH ORDINALITY u(kid, ord) JOIN faction f ON f.knesset_faction_id = u.kid) AS {column}"""
 
 
+VOTE_FROM = """
+    FROM vote v
+    LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+    LEFT JOIN vote_bloc vb ON vb.vote_id = v.id
+    LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+"""
+
 VOTE_SELECT = f"""
     SELECT v.knesset_vote_id AS id, v.occurred_on, v.occurred_at, v.term_number, v.title_he, v.subject_he,
            coalesce(v.for_option_he, v.legacy_item_he) AS for_option_he,
@@ -248,10 +265,7 @@ VOTE_SELECT = f"""
            c.*, vb.coalition_for, vb.coalition_against, vb.coalition_abstain, vb.opposition_for, vb.opposition_against,
            vb.opposition_abstain, vb.contested, vf.factions_for, vf.factions_against, vf.opposed, vf.factions_voted, vf.factions_total,
            {_side('for_factions')}, {_side('against_factions')}
-    FROM vote v
-    LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
-    LEFT JOIN vote_bloc vb ON vb.vote_id = v.id
-    LEFT JOIN vote_factions vf ON vf.vote_id = v.id
+    {VOTE_FROM}
     CROSS JOIN LATERAL (SELECT {COUNT_COLUMNS} FROM ballot b WHERE b.vote_id = v.id) c"""
 
 

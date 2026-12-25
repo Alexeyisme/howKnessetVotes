@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
-import { TermSelect } from "@/components/TermSelect";
+import { termNumber } from "@/lib/termScope";
 import { Title } from "@/components/Title";
 import { He, NextPage, withParams } from "@/components/ui";
 import { listBills } from "@/lib/api";
@@ -16,7 +16,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/[lang]/bil
   const sp = await searchParams;
   const str = (k: string) => (typeof sp[k] === "string" && sp[k] ? (sp[k] as string) : undefined);
   const q = str("q")?.trim();
-  const term = str("term");
+  const term = termNumber(sp.term);
   const passed = str("passed");
   const topic = str("topic");
   const cursor = str("cursor");
@@ -27,7 +27,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/[lang]/bil
       <header className="page-head"><h1>{d.title}</h1></header>
       <form className="search" action={t.href("/bills")}>
         <input name="q" defaultValue={q} placeholder={d.searchPh} dir="auto" />
-        <TermSelect value={term} all />
+        {term && <input type="hidden" name="term" value={term} />}
         {topic && <input type="hidden" name="topic" value={topic} />}
         <label className="small" style={{ alignSelf: "center" }}>
           <input type="checkbox" name="passed" value="1" defaultChecked={!!passed} /> {d.onlyPassed}
@@ -38,7 +38,7 @@ export default async function BillsPage({ searchParams }: PageProps<"/[lang]/bil
       <ul className="card" style={{ listStyle: "none", padding: 0 }}>
         {data.map((b) => (
           <li key={b.id} style={{ padding: "10px 16px", borderBottom: "1px solid var(--hairline)" }}>
-            <Link href={`/bills/${b.id}`} style={{ display: "block", fontWeight: 600, color: "var(--ink)" }}><Title he={b.title_he} t={b} compact /></Link>
+            <Link href={withParams(`/bills/${b.id}`, { term })} style={{ display: "block", fontWeight: 600, color: "var(--ink)" }}><Title he={b.title_he} t={b} compact /></Link>
             <span className="small muted">
               {t.d.common.term(b.term)} · {t.d.common.votesCount(b.votes)}{b.last_vote_on && ` · ${t.d.common.lastVote(t.date(b.last_vote_on))}`}
               {b.passed_third_reading && ` · ${t.d.common.passedThird}`}

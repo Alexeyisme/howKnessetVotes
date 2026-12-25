@@ -308,3 +308,13 @@ def test_member_government_posts_of_a_knesset(client):
     finally:
         with client.app.state.pool.connection() as conn:
             conn.execute("DELETE FROM gov_position WHERE knesset_position_row_id >= 900001")
+
+
+@pytest.mark.parametrize("kind,entity", [("members", DISSENTER), ("factions", LIKUD)])
+def test_comparison_term_limits_agreement_and_differences(client, kind, entity):
+    url = f"/api/v1/compare/{kind}"
+    params = {"a": entity, "b": entity}
+    current = client.get(url, params={**params, "term": 25}).json()["data"]
+    older = client.get(url, params={**params, "term": 24}).json()["data"]
+    assert current["agreement"]["denominator"] > 0
+    assert older["agreement"]["denominator"] == 0 and not older["differences"]

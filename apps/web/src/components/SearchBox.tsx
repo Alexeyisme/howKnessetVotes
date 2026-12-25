@@ -24,9 +24,10 @@ interface ApiResult {
 }
 interface Titled { id: number; title?: string | null; title_he: string }
 
-export function SearchBox({ locale, action, labels, large = false, autoFocus = false, initial = "" }:
-  { locale: string; action: string; labels: SearchBoxLabels; large?: boolean; autoFocus?: boolean; /** the query the page already shows results for */ initial?: string }) {
+export function SearchBox({ locale, action, labels, term, large = false, autoFocus = false, initial = "" }:
+  { term?: string; locale: string; action: string; labels: SearchBoxLabels; large?: boolean; autoFocus?: boolean; /** the query the page already shows results for */ initial?: string }) {
   const router = useRouter();
+  const suffix = term ? "?term=" + term : "";
   const [q, setQ] = useState(initial);
   const [groups, setGroups] = useState<Group[]>([]);
   const [open, setOpen] = useState(false);
@@ -40,7 +41,7 @@ export function SearchBox({ locale, action, labels, large = false, autoFocus = f
     const timer = setTimeout(async () => {
       if (needle.length < 2 || needle === initial.trim()) { setGroups([]); setOpen(false); return; }   // the page below already answers `initial`
       try {
-        const res = await fetch(`/api/v1/search?q=${encodeURIComponent(needle)}&lang=${locale}`, { signal: ctl.signal });
+        const res = await fetch(`/api/v1/search?q=${encodeURIComponent(needle)}&lang=${locale}${term ? "&term=" + term : ""}`, { signal: ctl.signal });
         if (!res.ok) return;
         const r = (await res.json()).data as ApiResult;
         // one row per party name: "Likud" once, not once per Knesset (the newest faction carries the link)
@@ -50,25 +51,25 @@ export function SearchBox({ locale, action, labels, large = false, autoFocus = f
           const name = f.short ?? f.name ?? f.name_he;
           if (seen.has(name)) continue;
           seen.add(name);
-          parties.push({ href: `/${locale}/factions/${f.id}`, label: name, sub: f.name_he !== name ? f.name_he : undefined });
+          parties.push({ href: `/${locale}/factions/${f.id}${suffix}`, label: name, sub: f.name_he !== name ? f.name_he : undefined });
         }
         // a law known by the name typed: its two most voted bills first
         const known = (r.laws ?? []).flatMap((l) => l.bills.slice(0, 2));
         const g: Group[] = [
-          { title: labels.members, hits: r.members.slice(0, 5).map((m) => ({ href: `/${locale}/members/${m.id}`, label: m.name ?? m.name_he, sub: m.name !== m.name_he ? m.name_he : undefined })) },
+          { title: labels.members, hits: r.members.slice(0, 5).map((m) => ({ href: `/${locale}/members/${m.id}${suffix}`, label: m.name ?? m.name_he, sub: m.name !== m.name_he ? m.name_he : undefined })) },
           { title: labels.parties, hits: parties.slice(0, 4) },
-          { title: labels.topics, hits: r.topics.slice(0, 4).map((x) => ({ href: `/${locale}/topics/${x.slug}`, label: x.label ?? x.label_he })) },
+          { title: labels.topics, hits: r.topics.slice(0, 4).map((x) => ({ href: `/${locale}/topics/${x.slug}${suffix}`, label: x.label ?? x.label_he })) },
           { title: labels.bills, hits: [
-            ...known.map((b) => ({ href: `/${locale}/bills/${b.id}`, label: b.title ?? b.title_he })),
-            ...(r.bills ?? []).filter((b) => !known.some((k) => k.id === b.id)).slice(0, 3).map((b) => ({ href: `/${locale}/bills/${b.id}`, label: b.title ?? b.title_he })),
+            ...known.map((b) => ({ href: `/${locale}/bills/${b.id}${suffix}`, label: b.title ?? b.title_he })),
+            ...(r.bills ?? []).filter((b) => !known.some((k) => k.id === b.id)).slice(0, 3).map((b) => ({ href: `/${locale}/bills/${b.id}${suffix}`, label: b.title ?? b.title_he })),
           ] },
-          { title: labels.votes, hits: (r.votes ?? []).slice(0, 2).map((v) => ({ href: `/${locale}/votes/${v.id}`, label: v.title ?? v.title_he })) },
+          { title: labels.votes, hits: (r.votes ?? []).slice(0, 2).map((v) => ({ href: `/${locale}/votes/${v.id}${suffix}`, label: v.title ?? v.title_he })) },
         ].filter((x) => x.hits.length > 0);
         setGroups(g); setOpen(true); setActive(-1);
       } catch { /* aborted or offline: the form still works */ }
     }, 180);
     return () => { clearTimeout(timer); ctl.abort(); };
-  }, [q, initial, locale, labels.members, labels.parties, labels.topics, labels.bills, labels.votes]);
+  }, [q, initial, locale, term, suffix, labels.members, labels.parties, labels.topics, labels.bills, labels.votes]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
@@ -91,6 +92,7 @@ export function SearchBox({ locale, action, labels, large = false, autoFocus = f
   return (
     <div ref={box} className={`${styles.box} ${large ? styles.large : ""}`}>
       <form action={action} role="search" className={styles.form} onSubmit={() => setOpen(false)}>
+        {term && <input type="hidden" name="term" value={term} />}
         <input name="q" value={q} onChange={(e) => setQ(e.target.value)} onFocus={() => flat.length > 0 && setOpen(true)} onKeyDown={onKey}
                placeholder={labels.placeholder} aria-label={labels.label} dir="auto" autoComplete="off" autoFocus={autoFocus}
                role="combobox" aria-autocomplete="list" aria-expanded={open} aria-controls={listId} />
@@ -112,7 +114,7 @@ export function SearchBox({ locale, action, labels, large = false, autoFocus = f
               })}
             </div>
           ))}
-          <a href={`${action}?q=${encodeURIComponent(q.trim())}`} className={`${styles.hit} ${styles.all}`} onClick={() => setOpen(false)}>{labels.all} →</a>
+          <a href={`${action}?q=${encodeURIComponent(q.trim())}${term ? "&term=" + term : ""}`} className={`${styles.hit} ${styles.all}`} onClick={() => setOpen(false)}>{labels.all} →</a>
         </div>
       )}
     </div>

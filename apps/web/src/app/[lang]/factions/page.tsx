@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "@/components/Link";
 import { NewTermNotice } from "@/components/NewTermNotice";
-import { TermSelect } from "@/components/TermSelect";
+import { termNumber } from "@/lib/termScope";
 import { AlignmentBadge, FactionName } from "@/components/ui";
 import { listFactions } from "@/lib/api";
 import { getT } from "@/i18n/server";
@@ -14,18 +14,15 @@ export default async function FactionsPage({ searchParams }: PageProps<"/[lang]/
   const t = await getT();
   const d = t.d.factions;
   const sp = await searchParams;
-  const term = typeof sp.term === "string" && sp.term ? sp.term : undefined;
+  const term = termNumber(sp.term);
   const { data, meta } = await listFactions({ term });
   const shown = String(meta.filters.term ?? term ?? "");
 
   return (
     <div className="stack">
       <header className="page-head"><h1>{d.title}</h1></header>
+      <p>{t.d.common.term(Number(shown))}</p>
       <NewTermNotice fallback={term ? undefined : shown} />
-      <form className="search" action={t.href("/factions")}>
-        <TermSelect value={shown} />
-        <button type="submit">{t.d.common.show}</button>
-      </form>
       <p className="small muted">{d.lead} <Link href="/parties">{t.d.parties.title} →</Link></p>
       {/* a new Knesset under the outgoing (transitional) government: no badges, and say why (hkv.coalition) */}
       {data.length > 0 && data.every((f) => f.alignment_last === "unknown") && (
@@ -37,7 +34,7 @@ export default async function FactionsPage({ searchParams }: PageProps<"/[lang]/
           <tbody>
             {data.map((f) => (
               <tr key={f.id}>
-                <td><Link href={`/factions/${f.id}`}><FactionName f={f} he="inline" /></Link>
+                <td><Link href={`/factions/${f.id}?term=${f.term}`}><FactionName f={f} he="inline" /></Link>
                   {f.alignment_last && f.alignment_last !== "unknown" && <> <AlignmentBadge role={f.alignment_last} /></>}</td>
                 <td className="small">{t.period(f.valid.valid_from, f.valid.valid_to)}</td>
                 <td className="num">{f.members_ever}</td>

@@ -30,12 +30,12 @@ export async function FactionName({ f, full = false, he = "title" }: { f: Factio
 }
 
 /** A member as a chip: portrait, name, party. Grids of these replace member tables on phones. */
-export async function MemberChip({ m, faction }: { m: PersonNames & { id: number; photo_url?: string | null; photo_thumb_url?: string | null }; faction?: FactionNames | null }) {
+export async function MemberChip({ m, faction, term }: { term?: string; m: PersonNames & { id: number; photo_url?: string | null; photo_thumb_url?: string | null }; faction?: FactionNames | null }) {
   const t = await getT();
   const name = t.person(m);
   return (
     <li className={styles.chip}>
-      <Link href={`/members/${m.id}`} className={styles.chipLink}>
+      <Link href={withParams(`/members/${m.id}`, { term })} className={styles.chipLink}>
         {m.photo_url ? (
           // official portrait from the Knesset website, a small copy served from our domain
           // eslint-disable-next-line @next/next/no-img-element
@@ -94,7 +94,7 @@ export async function VoteLine({ vote, children }: { vote: VoteSummary; children
           {t.date(vote.occurred_on)} · {vote.stage ? t.d.stage[vote.stage] : "—"}
           {vote.subject_he && <> · <He>{bidiSafe(vote.subject_he)}</He></>}
         </span>
-        <Link href={`/votes/${vote.id}`} className={styles.voteTitle}><Title he={vote.title_he} t={vote} compact /></Link>
+        <Link href={`/votes/${vote.id}?term=${vote.term}`} className={styles.voteTitle}><Title he={vote.title_he} t={vote} compact /></Link>
       </div>
       {children && <div className={styles.voteSide}>{children}</div>}
     </li>
