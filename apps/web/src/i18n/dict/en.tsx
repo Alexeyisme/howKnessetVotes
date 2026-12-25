@@ -356,6 +356,11 @@ export const en: Dict = {
     note: "Topics come from the Knesset's official law classification and from words in the bill title; they have not been reviewed by an editor yet. A bill can belong to several topics.",
   },
   topic: {
+    matrix: "How factions voted",
+    matrixHint: "Up to six recent final votes. Each cell shows the majority among members who voted. Select a cell for the roll call.",
+    fallback: "No contested votes here. Showing recent final votes.",
+    inactive: "Faction inactive",
+    uncertain: "Uncertain affiliation",
     kicker: "Topic", aliases: "Also found by:",
     votesTitle: "Votes on bills in this topic",
     bills: (n) => `Bills in this topic (${n})`,

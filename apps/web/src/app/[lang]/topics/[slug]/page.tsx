@@ -3,14 +3,15 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
 import { Title } from "@/components/Title";
+import { TopicMatrix } from "@/components/TopicMatrix";
 import { VoteFeed } from "@/components/VoteFeed";
 import { He } from "@/components/ui";
 import { getTopic, NotFound } from "@/lib/api";
 import { getT } from "@/i18n/server";
 
-async function load(slug: string, term?: string) {
+async function load(slug: string, term?: string, matrix?: "contested" | "final") {
   try {
-    return (await getTopic(slug, term)).data;
+    return (await getTopic(slug, term, matrix)).data;
   } catch (e) {
     if (e instanceof NotFound) notFound();
     throw e;
@@ -26,7 +27,9 @@ export default async function TopicPage({ params, searchParams }: PageProps<"/[l
   const sp = await searchParams;
   const term = termNumber(sp.term);
   const scope: Record<string, string> = term ? { term } : {};
-  const x = await load(slug, term);
+  const mode = sp.matrix === "final" ? "final" : "contested";
+  if (mode === "final") scope.matrix = mode;
+  const x = await load(slug, term, mode);
   const t = await getT();
   const d = t.d.topic;
   const label = t.topic(x);
@@ -40,10 +43,12 @@ export default async function TopicPage({ params, searchParams }: PageProps<"/[l
         {aliases.length > 0 && <p className="small muted">{d.aliases} {aliases.join(", ")}</p>}
       </header>
 
+      {x.matrix?.length ? <TopicMatrix votes={x.matrix} slug={slug} term={term} mode={mode} /> : null}
+
       {/* where the parties fought over the topic first; a topic with no contested final vote opens on its final votes */}
       <section>
         <h2 className="section-title">{d.votesTitle}</h2>
-        <VoteFeed base={`/topics/${slug}`} sp={sp} filter={{ topic: slug, ...scope }} keep={scope} defaultView="contested" fallback="final" />
+        <VoteFeed base={`/topics/${slug}`} sp={sp} filter={term ? { topic: slug, term } : { topic: slug }} keep={scope} defaultView="contested" fallback="final" />
       </section>
 
       <section>
