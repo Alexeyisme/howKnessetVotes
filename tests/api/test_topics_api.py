@@ -76,3 +76,43 @@ def test_search_scopes_numbers_titles_and_names(client):
         assert hits and all(r["term"] == 25 for r in hits)
         assert not client.get("/api/v1/search", params={"q": q, "term": 23}).json()["data"][key]
     assert not client.get("/api/v1/search?q=אוחנה&term=23").json()["data"]["members"]
+
+
+def test_topic_matrix_fallback_and_scope(client):
+    path = "/api/v1/topics/family"
+    def matrix(term, mode="contested"):
+        return client.get(path, params={"term": term, "matrix": mode}).json()["data"]["matrix"]
+
+    assert matrix(24) == []
+    assert client.get(path).json()["data"]["matrix"] == []
+    votes = matrix(25)
+    assert [v["id"] for v in votes] == [46699]
+    assert not votes[0]["contested"] and votes == matrix(25, "final")
+    detail = client.get("/api/v1/votes/46699").json()["data"]
+    cells = {c["faction"]["id"]: c for c in votes[0]["cells"]}
+    for row in detail["by_faction"]:
+        cell = cells[row["faction_id"]]
+        assert cell["counts"] == row["counts"]
+        assert cell["position"] == row["majority"]
+    assert any(c["position"] == "missing" and c["counts"] is None for c in cells.values())
+
+
+def test_matrix_uses_contested_votes_before_limit(new_database):
+    url = new_database()
+    ingest(url, SLICE)
+    with psycopg.connect(url, autocommit=True) as conn:
+        sync(conn)
+        # Put the large recorded roll call on a test final vote, older than the
+        # uncontested final. The same faction must not become a topic-wide score.
+        conn.execute("""UPDATE vote SET for_option_id=NULL, stage='third', motion_type='adopt_bill'
+                        WHERE knesset_vote_id=37689""")
+        conn.execute("""INSERT INTO vote_subject(vote_id,bill_id,link_method)
+                        SELECT v.id,b.id,'manual' FROM vote v,bill b
+                        WHERE v.knesset_vote_id=37689 AND b.knesset_bill_id=2229019""")
+        conn.execute("""INSERT INTO vote_bloc SELECT id,62,0,0,0,52,0,true FROM vote WHERE knesset_vote_id=37689""")
+    with TestClient(create_app(url)) as api:
+        path = "/api/v1/topics/family?matrix="
+        contested = api.get(path + "contested").json()["data"]["matrix"]
+        assert [v["id"] for v in contested] == [37689]
+        assert {c["position"] for c in contested[0]["cells"]} >= {"for", "against"}
+        assert [v["id"] for v in api.get(path + "final").json()["data"]["matrix"]] == [46699, 37689]

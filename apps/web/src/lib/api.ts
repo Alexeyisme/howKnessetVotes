@@ -2,6 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import type { MatchCandidate } from "./match";
 import { getLocale } from "@/i18n/server";
 
 const API_URL = process.env.HKV_API_URL ?? "http://127.0.0.1:8000";
@@ -136,6 +137,9 @@ async function get<T>(path: string): Promise<T> {
   if (!res.ok) throw new Error(`API ${res.status} for ${path}`);
   return (await res.json()) as T;
 }
+
+export const matchCandidates = (term?: string) =>
+  get<{ data: MatchCandidate[]; meta: Meta }>(`/api/v1/match-candidates${qs({ term })}`);
 
 export const getVote = (id: number) => get<{ data: VoteDetail; meta: Meta }>(`/api/v1/votes/${id}`);
 export const getBallots = (id: number) => get<{ data: Ballot[]; meta: Meta }>(`/api/v1/votes/${id}/ballots`);
@@ -398,7 +402,20 @@ export async function latestVotedTerm(): Promise<string> {
 }
 
 export interface TopicSummary { slug: string; label_ru: string; label_he: string; label_en?: string | null; label_ar?: string | null; bills: number }
+export interface MatrixVote extends Titled {
+  id: number;
+  term: number;
+  title_he: string;
+  occurred_on: string;
+  contested: boolean;
+  cells: {
+    faction: FactionNames & { id: number; term: number };
+    counts: Counts | null;
+    position: Majority | "missing" | "uncertain";
+  }[];
+}
 export interface TopicDetail extends TopicSummary {
+  matrix?: MatrixVote[];
   aliases_ru: string[];
   aliases_en: string[];
   aliases_ar: string[];
@@ -435,6 +452,6 @@ export const compareMembers = (a: number, b: number, p: Params = {}) => get<{ da
 export const compareFactions = (a: number, b: number, p: Params = {}) => get<{ data: Comparison; meta: Meta }>(`/api/v1/compare/factions${qs({ ...p, a: String(a), b: String(b) })}`);
 
 export const listTopics = (term?: string) => get<{ data: TopicSummary[]; meta: Meta }>(`/api/v1/topics${qs({ term })}`);
-export const getTopic = (slug: string, term?: string) => get<{ data: TopicDetail; meta: Meta }>(`/api/v1/topics/${encodeURIComponent(slug)}${qs({ term })}`);
+export const getTopic = (slug: string, term?: string, matrix?: "contested" | "final") => get<{ data: TopicDetail; meta: Meta }>(`/api/v1/topics/${encodeURIComponent(slug)}${qs({ term, matrix })}`);
 /** `section` and `offset`: one list of the results, 50 per page (every result is reachable). */
 export const search = (q: string, p: Params = {}) => get<{ data: SearchResult; meta: Meta }>(`/api/v1/search${qs({ ...p, q })}`);

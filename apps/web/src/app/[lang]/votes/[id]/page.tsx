@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
+import { TrackedMember } from "@/components/TrackedMember";
 import { BallotTable, type BallotRow } from "@/components/BallotTable";
 import { Clamp } from "@/components/Clamp";
 import { Follow } from "@/components/Follow";
@@ -266,6 +267,11 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
             )}
           </div>
         )}
+        <TrackedMember rows={rows} locale={t.locale} labels={t.d.tracking} membersHref={t.href(`/members?term=${vote.term}`)}
+          noRollCall={hasRollCall ? null : missingRollCallText(vote.method, t)}
+          uncertain={t.d.topic.uncertain} note={t.d.breakdown.noRecordsNote} noRecord={t.d.participation.no_record}
+          missing={missing.map(m => ({ id: m.person_id, name: t.person(m), href: t.href(`/members/${m.person_id}?term=${vote.term}`),
+                                     faction: m.faction_id ? factionNames.get(m.faction_id) : undefined }))} />
         {!round && outcome && cast > 0 && cast < FEW_VOTES && (
           <p className="small muted" style={{ marginTop: 8 }}>{d.quorum(cast)} <Link href="/about/glossary#quorum">{t.d.common.glossaryLink}</Link></p>
         )}
@@ -324,7 +330,7 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
 
       {hasRollCall && (
         <section className="card" aria-labelledby="fx">
-          <h2 id="fx" className="section-title">{d.byFaction}</h2>
+          <h2 style={{ scrollMarginBlockStart: 155 }} id="fx" className="section-title">{d.byFaction}</h2>
           {vote.blocs && (
             <div className={styles.blocs}>
               {vote.blocs.contested && <p className="small"><strong>{t.d.blocs.contested}.</strong></p>}

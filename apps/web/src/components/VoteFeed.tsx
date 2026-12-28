@@ -21,6 +21,14 @@ export const FILTERS: { key: string; params: Record<string, string | string[]> }
 
 type Row = { vote: VoteSummary; party?: FactionVote };
 
+/** A topic's matrix tabs preserve the same view and page that the feed reads. */
+export function feedSelection(sp: Record<string, string | string[] | undefined>) {
+  return {
+    picked: FILTERS.find(f => f.key === sp.view),
+    cursor: typeof sp.cursor === "string" ? sp.cursor : undefined,
+  };
+}
+
 /** The vote list with its view chips and paging, on /votes, topic pages (`filter`: the topic) and party pages
  *  (`faction`: the party's list, each card saying how its majority voted; `keep`: query parameters the view links
  *  carry). When the visitor has not picked a view and the default one is empty, `fallback` is shown instead (a topic
@@ -36,8 +44,7 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
 }) {
   const t = await getT();
   const d = t.d.votes;
-  const picked = FILTERS.find((f) => f.key === sp.view);
-  const cursor = typeof sp.cursor === "string" ? sp.cursor : undefined;
+  const { picked, cursor } = feedSelection(sp);
   const load = async (params: Record<string, string | string[] | undefined>): Promise<{ rows: Row[]; next: string | null; total?: number | null }> => {
     if (faction) {
       const r = await getFactionVotes(faction.id, params);

@@ -48,7 +48,7 @@ export async function FactionBreakdown({ rows, ballots, term }: { term: number; 
         const members = byFaction.get(r.faction_id) ?? [];
         const name = t.faction(r);
         return (
-          <details key={r.faction_id} className={styles.row}>
+          <details id={`faction-${r.faction_id}`} key={r.faction_id} className={styles.row}>
             <summary className={styles.summary}>
               <span className={styles.name}>
                 {name !== r.name_he && <span className={styles.nameRu}>{name}</span>}

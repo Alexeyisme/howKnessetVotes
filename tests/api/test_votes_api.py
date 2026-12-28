@@ -135,3 +135,32 @@ def test_vote_title_translations_with_term_and_dates(new_database):
             result = api.get("/api/v1/votes", params=params).json()
             assert result["total"] == 1 and result["data"][0]["id"] == 37689
             assert not api.get("/api/v1/votes", params={**params, "term": 24}).json()["data"]
+
+
+def test_quiz_same_bloc_on_vote_date_and_ambiguous_records(new_database):
+    url = new_database()
+    ingest(url, SLICE)
+    with TestClient(create_app(url)) as api, psycopg.connect(url, autocommit=True) as conn:
+        path = "/api/v1/match-candidates"
+        assert not api.get(path).json()["data"]
+        # Give the large roll call the final-reading motion. The real final has only five records.
+        conn.execute("""UPDATE vote SET for_option_id=NULL, stage='third', motion_type='adopt_bill'
+                        WHERE knesset_vote_id=37689""")
+        rows = api.get("/api/v1/votes/37689").json()["data"]["by_faction"]
+        pair = sorted(next(f["faction_id"] for f in rows if f["majority"] == side) for side in ("for", "against"))
+        conn.execute("INSERT INTO government(number, term_number, valid) VALUES (37, 25, '[2022-12-01,)')")
+        conn.execute("""INSERT INTO faction_alignment(faction_id, government_number, valid, role, evidence)
+                        SELECT id, 37, '[2022-12-13,2022-12-14)', 'opposition', 'test' FROM faction
+                        WHERE knesset_faction_id = ANY(%s)""", (pair,))
+        assert not api.get(path + "?term=24").json()["data"]
+        [v] = api.get(path + "?term=25").json()["data"]
+        assert v["id"] == 37689 and v["pairs"] == [pair] and not v["contested"]
+        conn.execute("UPDATE faction_alignment SET valid='[2022-12-14,)'")
+        assert not api.get(path).json()["data"]
+        conn.execute("UPDATE faction_alignment SET valid='[2022-12-13,)'")
+        conn.execute("""UPDATE ballot SET faction_ambiguous=true FROM faction f
+                        WHERE faction_id=f.id AND f.knesset_faction_id=%s""", (pair[0],))
+        assert not api.get(path).json()["data"]
+        conn.execute("INSERT INTO vote_bloc SELECT id,62,0,0,0,52,0,true FROM vote")
+        [v] = api.get(path).json()["data"]
+        assert v["id"] == 37689 and v["pairs"] == [] and v["contested"]

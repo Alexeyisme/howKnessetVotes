@@ -6,16 +6,17 @@ of a topic are listed by /api/v1/votes?topic=.
 
 from __future__ import annotations
 
+import datetime as dt
 import re
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException, Query
 from pydantic import BaseModel
 
-from hkv.api.common import (LISTED_FACTION, LISTED_PERSON, SCRIPT_LANG, VOTE_SELECT, VOTED_BILL, Conn, Meta, TitleQuery, VoteSummary,
-                            detect_script, title_query, vote_summary)
+from hkv.api.common import (COUNT_COLUMNS, Counts, LISTED_FACTION, LISTED_PERSON, SCRIPT_LANG, VOTE_SELECT, VOTED_BILL, Conn, Meta, TitleQuery, VoteSummary,
+                            counts, detect_script, majority, title_query, vote_summary)
 from hkv.api.entities import BILL_SELECT, BillSummary, FactionRef, attach_bill_sides, bill_summary
-from hkv.api.names import PersonNames, TopicLabels, with_names
+from hkv.api.names import PersonNames, TitleTranslations, TopicLabels, with_names
 from hkv.names import popular_laws
 from hkv.topics import RULES_VERSION, ar_norm, he_norm
 
@@ -33,7 +34,68 @@ class TopicSummary(TopicLabels):
     bills: int
 
 
+class MatrixCell(BaseModel):
+    faction: FactionRef
+    counts: Counts | None
+    position: Literal["for", "against", "abstain", "mixed", "none", "missing", "uncertain"]
+
+
+class MatrixVote(TitleTranslations):
+    id: int
+    term: int
+    occurred_on: dt.date
+    title_he: str
+    contested: bool
+    cells: list[MatrixCell]
+
+
+def topic_matrix(conn: Conn, topic_id, term: int | None, all_final: bool) -> list[MatrixVote]:
+    """One term at a time. A cell describes a specific roll call, never a topic as a whole."""
+    rows = conn.execute(
+        f"""WITH candidates AS (
+            SELECT v.id, v.knesset_vote_id, v.term_number, v.occurred_on, v.title_he,
+                   coalesce(vb.contested, false) AND
+                   (SELECT count(*) FROM ballot c WHERE c.vote_id = v.id AND c.choice IS NOT NULL) >= 60 AS contested
+            FROM vote v LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+            LEFT JOIN vote_bloc vb ON vb.vote_id = v.id
+            WHERE (%(term)s::int IS NULL OR v.term_number = %(term)s)
+              AND coalesce(k.stage,v.stage) = 'third'
+              AND coalesce(v.derived_motion,k.motion_type,v.motion_type) = 'adopt_bill'
+              AND v.status = 'valid'
+              AND EXISTS (SELECT 1 FROM vote_subject vs JOIN bill_topic bt ON bt.bill_id = vs.bill_id
+                          WHERE vs.vote_id = v.id AND bt.topic_id = %(topic)s AND bt.review_state <> 'rejected')
+              AND EXISTS (SELECT 1 FROM ballot b WHERE b.vote_id = v.id AND b.choice IS NOT NULL)
+        ), in_term AS (
+            SELECT * FROM candidates WHERE term_number = (SELECT max(term_number) FROM candidates)
+        ), selected AS (
+            SELECT * FROM in_term WHERE %(all)s OR contested OR NOT EXISTS (SELECT 1 FROM in_term WHERE contested)
+            ORDER BY occurred_on DESC, knesset_vote_id DESC LIMIT 6
+        ), tallies AS (
+            SELECT b.vote_id, b.faction_id, {COUNT_COLUMNS}, bool_or(b.faction_ambiguous) AS ambiguous
+            FROM selected s JOIN ballot b ON b.vote_id = s.id GROUP BY 1,2
+        )
+        SELECT s.*, f.knesset_faction_id AS fid, f.name_he, t.*
+        FROM selected s JOIN faction f ON f.term_number = s.term_number
+        LEFT JOIN tallies t ON t.vote_id = s.id AND t.faction_id = f.id
+        WHERE t.vote_id IS NOT NULL OR EXISTS (
+            SELECT 1 FROM faction_membership fm WHERE fm.faction_id = f.id AND fm.valid @> s.occurred_on)
+        ORDER BY s.occurred_on DESC, s.knesset_vote_id DESC, t.n_total DESC NULLS LAST, f.knesset_faction_id""",
+        {"topic": topic_id, "term": term, "all": all_final})
+    votes: dict[int, MatrixVote] = {}
+    for row in rows:
+        vid = row["knesset_vote_id"]
+        if vid not in votes:
+            votes[vid] = MatrixVote(id=vid, title_he=row["title_he"], term=row["term_number"],
+                                    occurred_on=row["occurred_on"], contested=row["contested"], cells=[])
+        tally = counts(row) if row["n_total"] else None
+        position = "uncertain" if row["ambiguous"] else majority(tally) if tally else "missing"
+        faction = FactionRef(id=row["fid"], term=row["term_number"], name_he=row["name_he"].strip())
+        votes[vid].cells.append(MatrixCell(faction=faction, counts=tally, position=position))
+    return list(votes.values())
+
+
 class TopicDetail(TopicSummary):
+    matrix: list[MatrixVote] = []
     aliases_ru: list[str]
     aliases_en: list[str]
     aliases_ar: list[str]
@@ -95,7 +157,7 @@ def list_topics(conn: Conn, term: int | None = None):
 
 @router.get("/topics/{slug}", response_model=dict)
 @with_names
-def get_topic(slug: str, conn: Conn, term: int | None = None):
+def get_topic(slug: str, conn: Conn, term: int | None = None, matrix: Literal["contested", "final"] | None = None):
     t = conn.execute(f"{topic_select(term is not None)} WHERE t.slug = %(slug)s", {"slug": slug, "term": term}).fetchone()
     if t is None:
         raise HTTPException(404, "topic not found")
@@ -109,6 +171,7 @@ def get_topic(slug: str, conn: Conn, term: int | None = None):
         aliases[r["language"]].append(r["alias"])
     detail = TopicDetail(
         **topic_summary(t).model_dump(), aliases_ru=aliases["ru"], aliases_en=aliases["en"], aliases_ar=aliases["ar"],
+        matrix=topic_matrix(conn, t["id"], term, matrix == "final") if matrix else [],
         recent_bills=[bill_summary(b) for b in bills])
     attach_bill_sides(conn, detail.recent_bills)
     return {"data": detail, "meta": Meta(filters={"slug": slug, "term": term}, note=TOPIC_NOTE)}

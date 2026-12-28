@@ -1,0 +1,12 @@
+.box { margin-block-start: 12px; }
+.box[data-active] {
+  display: grid; gap: 8px; padding: 12px; border-radius: 8px; border-inline-start: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+.tools { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; min-width: 0; }
+.tools select, .button {
+  font: inherit; color: var(--accent); cursor: pointer; background: var(--surface); border: 1px solid var(--border);
+  padding: 6px 10px; border-radius: 8px; max-width: 100%; min-width: 0;
+}
+.tools select:hover, .button:hover { border-color: var(--accent); }
+.box[data-active] .button { padding-inline: 0; border-color: transparent; background: transparent; }
