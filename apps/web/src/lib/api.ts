@@ -2,6 +2,7 @@
 
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
+import type { MatchCandidate } from "./match";
 import { getLocale } from "@/i18n/server";
 
 const API_URL = process.env.HKV_API_URL ?? "http://127.0.0.1:8000";
@@ -136,6 +137,9 @@ async function get<T>(path: string): Promise<T> {
   if (!res.ok) throw new Error(`API ${res.status} for ${path}`);
   return (await res.json()) as T;
 }
+
+export const matchCandidates = (term?: string) =>
+  get<{ data: MatchCandidate[]; meta: Meta }>(`/api/v1/match-candidates${qs({ term })}`);
 
 export const getVote = (id: number) => get<{ data: VoteDetail; meta: Meta }>(`/api/v1/votes/${id}`);
 export const getBallots = (id: number) => get<{ data: Ballot[]; meta: Meta }>(`/api/v1/votes/${id}/ballots`);

@@ -13,17 +13,35 @@ These priorities guide the next releases. The original phases below record earli
 | P1 | R6, R9, R11 | Party comparison matrix by topic, quiz questions that distinguish parties within a bloc, and individual MK tracking. |
 | P2 | Sharing and open data | Shareable images, filtered CSV exports and downloadable datasets. |
 
-**Merged in [PR #1](https://github.com/Alexeyisme/howKnessetVotes/pull/1) on 2026-12-25. Production deployment pending.** R1, R3, R4 and R5 passed local checks. The header controls the term across lists, search, topics and comparison. Vote title filters use available translations. When the term changes, an incompatible date range is cleared. Unscoped MK comparisons cover both careers.
+**P0 is live.** [PR #1](https://github.com/Alexeyisme/howKnessetVotes/pull/1) merged on 2026-12-25. R1, R3, R4 and R5 passed local checks. The header controls the term across lists, search, topics and comparison. Vote title filters use available translations. When the term changes, an incompatible date range is cleared. Unscoped MK comparisons cover both careers.
 
 The vote page uses mandates and faction memberships on the vote date. An MK with any ballot record stays out of the missing list, even when the recorded faction is unresolved. A vote without a roll call shows no missing list. Faction seat counts are withheld when the dated roster conflicts with the records.
 
-Local browser regression coverage is in [historical-navigation.mjs](../apps/web/scripts/historical-navigation.mjs). The review used a sample across three Knessets, including the 120-member roster and 100 ballot records for vote 46956. Before release, check the complete production dataset for historical roster gaps and response times.
+Local browser regression coverage is in [historical-navigation.mjs](../apps/web/scripts/historical-navigation.mjs). The review used a sample across three Knessets, including the 120-member roster and 100 ballot records for vote 46956. The remaining production check covers historical roster gaps and response times.
 
-### R6 · Topic comparison matrix (review branch)
+### P1 · Topic comparison, quiz and MK tracking
 
-A topic page compares factions on up to six recent final votes. With no term selected, it uses the latest Knesset with a recorded final vote for that topic. Contested votes come first by default, with recent final votes as the fallback. The final-votes tab includes uncontested votes too.
+[PR #2](https://github.com/Alexeyisme/howKnessetVotes/pull/2) covers R6, R9 and the MK highlight in R11. Browser checks for all three features are in [p1-navigation.mjs](../apps/web/scripts/p1-navigation.mjs).
+
+#### R6 · Topic comparison matrix
+
+A topic page compares factions on up to six recent final votes. With no term selected, it uses the latest Knesset with a recorded final vote for that topic. Contested votes come first by default, with recent final votes as the fallback. The final-votes tab includes uncontested votes too. Switching matrix tabs preserves the vote feed's view and page.
 
 Each column identifies a specific vote. Its cells link to the recorded breakdown. A strict majority is measured among votes cast. A tie, abstention majority, recorded presence without a cast vote, missing record, uncertain attribution and a faction outside its active period have separate labels. The table makes no inference about support for a topic overall.
+
+#### R9 · Questions that distinguish factions
+
+`GET /api/v1/match-candidates` returns valid final votes on adopting a bill with at least 60 votes cast. A vote qualifies if the bloc majorities differed or two factions within the coalition or within the opposition had opposite strict majorities for and against. The latter uses the alignments on the vote date and excludes factions with ambiguous records.
+
+The quiz chooses the vote that separates the most previously unseen pairs within a bloc, then breaks ties by turnout, recency and vote ID. The limits remain one vote per day and two per topic at least 30 days apart. The default is the latest term with 12 questions. An explicit term can have fewer. Scoring still requires six comparable answers per faction.
+
+Shared URLs keep the original order if every ID is distinct, eligible and in the same term. When the questions differ from the current quiz, the page and results identify them as the selection in the link. The IDs alone cannot tell us whether the site ever published that set. Restarting clears answers and keeps the linked selection.
+
+On the 2026-12-12 snapshot, the 25th Knesset quiz covered 57 distinct pairs within blocs across 11 of 12 questions, up from 28 pairs across 8 questions with the previous selection. Equal scores still share a rank.
+
+#### R11 · Highlight an MK
+
+Choose one member on a profile or a vote page. The browser keeps the ID and display name in local storage. The highlight shows the member's recorded choice or participation and faction on the vote date. Only members of the dated roster without a ballot on an existing roll call get “no record”. Missing roll calls and people outside that roster have separate messages. A shared vote link carries no personal selection. CSV exports remain in P2.
 
 ## Where we are
 
@@ -92,22 +110,22 @@ layout. `scripts/deploy.sh` waits for green CI and ends with `scripts/smoke.sh`.
 
 | # | Item | Size |
 |---|---|---|
-| R1 (branch) | A Knesset switcher in the header, kept in the URL and carried through the navigation ("All Knessets" included, with term dates) | M |
+| R1 ✅ | A Knesset switcher in the header, kept in the URL and carried through the navigation ("All Knessets" included, with term dates) | M |
 | R2 ✅ | MK page per Knesset — *done 2026-12-12*: the page opens on the member's latest Knesset (`?term=N`, `term=all` for the whole career); participation, votes against the party, votes with the coalition, the vote list and the count of sponsored bills are for the chosen Knesset; government posts from `gov_position` held during it are listed (official Hebrew title, a translated kind: prime minister / minister / deputy minister); a "Contested laws" block counts the member on every contested final vote of that Knesset held during the mandate, no record kept apart from abstention, and lists the latest (`/members/{id}/key-votes`). **Left:** the list of sponsored bills per Knesset; translations of post titles | M |
-| R3 (branch) | `/compare`: choose the Knesset first, then the factions or members | S |
-| R4 (branch) | `/votes`: Knesset, date range and text filters with a result count (the API has `date_from`, `date_to`, `q`) | S |
+| R3 ✅ | `/compare`: choose the Knesset first, then the factions or members | S |
+| R4 ✅ | `/votes`: Knesset, date range and text filters with a result count (the API has `date_from`, `date_to`, `q`) | S |
 
 **Phase 3 — features.**
 
 | # | Item | Size |
 |---|---|---|
-| R5 (branch) | Vote-day faction seat counts, factions without records and a linked list of MKs without records. Abstention and recorded presence remain distinct. | S |
-| R6 | Topic page: a table of parties × the topic's contested laws (for / against / split / no record), each cell a link to the vote | M |
+| R5 ✅ | Vote-day faction seat counts, factions without records and a linked list of MKs without records. Abstention and recorded presence remain distinct. | S |
+| R6 (P1) | Topic page: a table of parties × the topic's contested laws (for / against / split / no record), each cell a link to the vote | M |
 | R7 | Law names: one fixed translation for the most common laws. 151 law names cover 59% of the voted bills, and each is translated per title today (the Penal Law has 14 English and 21 Russian wordings; one Criminal Procedure title says "civil"). Glossary + enforced check + retranslation, 20 laws first | M |
 | R8 ✅ | Search — *done 2026-12-12*: popular names of well-known laws ("reasonableness", "draft law", "nation-state"), which their official titles do not contain, from `names/curated/popular_laws.toml` (11 laws, each with a source for the name); votes that are not on a bill are found by their own title; words match in any order, and when no title has them all the result is marked as having some of them; every result reachable (`section`, `offset`); an empty result says what to try. Of 227 distinct queries Israeli visitors typed in Oct–Nov 2026, 45 found nothing before and 9 after | S |
-| R9 | `/match`: questions on which parties of one bloc differed. All 12 are coalition-against-opposition laws that passed, so a result is six parties tied for first place | M |
+| R9 (P1) | `/match` prioritises questions that distinguish factions within the same bloc | M |
 | R10 | Translated title first on non-Hebrew pages, the Hebrew original second (today the Hebrew is the large one); share images in the page's language; a page description per vote for link previews. *Titles and share images done 2026-11-26* (cards, vote and bill pages, lists, search, topics, quiz). **Left:** a page description per vote | S |
-| R11 | One chosen MK highlighted on every vote page ("no record" explicit); CSV export of filtered lists | M |
+| R11 (P1) | One chosen MK highlighted on every vote page ("no record" explicit). Filtered CSV export is in P2 | M |
 
 ### Navigation and UX (2026-11-26 … 2026-12-12)
 

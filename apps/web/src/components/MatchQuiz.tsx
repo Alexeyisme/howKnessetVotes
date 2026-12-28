@@ -19,8 +19,8 @@ export interface MatchLabels {
   stand: Record<Stand, string>; choice: Record<string, string>; sidesFor: string; sidesAgainst: string; sidesNote: string; aiSummary: string;
 }
 
-export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, labels }:
-  { term: number; votes: MatchVote[]; parties: MatchParty[]; initial: string; initialStep: string; locale: string; labels: MatchLabels }) {
+export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, labels, linkedSet }:
+  { term: number; votes: MatchVote[]; parties: MatchParty[]; initial: string; initialStep: string; locale: string; labels: MatchLabels; linkedSet: boolean }) {
   const [answers, setAnswers] = useState<Answer[]>(() => parseAnswers(initial, votes.length));
   const [index, setIndex] = useState(() => {
     const length = parseAnswers(initial, votes.length).length;
@@ -38,16 +38,15 @@ export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, 
   useEffect(() => {
     // keep the URL in sync so reloads, language switches and sharing work; no navigation, no history spam
     const url = new URL(window.location.href);
-    if (answers.length) {
-      url.searchParams.set("q", votes.map((v) => v.id).join(","));
-      url.searchParams.set("a", answers.join(""));
-      if (index < answers.length) url.searchParams.set("step", String(index));
-      else url.searchParams.delete("step");
-    } else {
-      for (const key of ["q", "a", "step"]) url.searchParams.delete(key);
-    }
+    // Restart clears answers. Keep a linked selection intact across reloads and language switches.
+    if (answers.length || linkedSet) url.searchParams.set("q", votes.map((v) => v.id).join(","));
+    else url.searchParams.delete("q");
+    if (answers.length) url.searchParams.set("a", answers.join(""));
+    else url.searchParams.delete("a");
+    if (index < answers.length) url.searchParams.set("step", String(index));
+    else url.searchParams.delete("step");
     window.history.replaceState(null, "", url);
-  }, [answers, index, votes]);
+  }, [answers, index, votes, linkedSet]);
 
   useEffect(() => {
     // move focus with the card so keyboard and screen-reader users start at the new question

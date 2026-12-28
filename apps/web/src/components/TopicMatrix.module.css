@@ -1,5 +1,5 @@
-.panel { display: grid; gap: 10px; min-width: 0; scroll-margin-block-start: 155px; }
-.panel h2 { margin: 0; }
+.panel { display: grid; gap: 10px; min-width: 0; }
+.panel h2 { margin: 0; scroll-margin-block-start: 155px; }
 .laws { display: grid; gap: 7px; list-style: none; font-size: .9rem; }
 .laws li { display: flex; align-items: baseline; gap: 9px; }
 .number { background: var(--note-bg); font-weight: 600; text-align: center; border-radius: 5px; flex: 0 0 1.6rem; }

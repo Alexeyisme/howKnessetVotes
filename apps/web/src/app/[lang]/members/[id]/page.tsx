@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "@/components/Link";
+import { TrackButton } from "@/components/TrackedMember";
 import { Title } from "@/components/Title";
 import { ChoiceMark, FactionName, He, NextPage, RateStat, Stat, Stats, Tabs, VoteLine, VoteList, withParams } from "@/components/ui";
 import { getMember, getMemberKeyVotes, getMemberVotes, listTopics, NotFound } from "@/lib/api";
@@ -90,6 +91,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
               {(!term || term === latest) && <span className="small muted"> · {t.d.common.term(faction.term)}</span>}
             </p>
           )}
+          <TrackButton member={{ id, name }} labels={t.d.tracking} />
         </div>
       </header>
 

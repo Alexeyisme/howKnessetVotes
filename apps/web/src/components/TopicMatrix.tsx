@@ -7,8 +7,8 @@ import styles from "./TopicMatrix.module.css";
 
 const marks = { for: "+", against: "−", abstain: "○", mixed: "±", none: "◇", missing: "?", uncertain: "!", inactive: "·" };
 
-export async function TopicMatrix({ votes, slug, term, mode }: {
-  votes: MatrixVote[]; slug: string; term?: string; mode: "contested" | "final";
+export async function TopicMatrix({ votes, slug, keep, mode }: {
+  votes: MatrixVote[]; slug: string; keep: Record<string, string | undefined>; mode: "contested" | "final";
 }) {
   const t = await getT();
   const d = t.d.topic;
@@ -40,8 +40,8 @@ export async function TopicMatrix({ votes, slug, term, mode }: {
       <h2 id="matrix" className="section-title">{d.matrix} · {t.d.common.term(votes[0].term)}</h2>
       <p className="small muted">{d.matrixHint}</p>
       <Tabs items={[
-        { href: withParams(path, { term }) + "#matrix", label: t.d.votes.filters.contested, current: mode === "contested" },
-        { href: withParams(path, { term, matrix: "final" }) + "#matrix", label: t.d.votes.filters.final, current: mode === "final" },
+        { href: withParams(path, keep) + "#matrix", label: t.d.votes.filters.contested, current: mode === "contested" },
+        { href: withParams(path, { ...keep, matrix: "final" }) + "#matrix", label: t.d.votes.filters.final, current: mode === "final" },
       ]} />
       {mode === "contested" && <p className="small muted">{votes[0].contested ? t.d.votes.lead.contested : d.fallback}</p>}
       <ol className={styles.laws}>

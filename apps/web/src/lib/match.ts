@@ -42,3 +42,63 @@ export function scoreParties(votes: Pick<MatchVote, "stands">[], parties: MatchP
   });
   return scores;
 }
+
+export interface MatchCandidate {
+  id: number; term: number; occurred_on: string; turnout: number; topics: string[];
+  contested: boolean; pairs: [number, number][];
+}
+
+const QUESTIONS = 12;
+const PER_TOPIC = 2;
+const TOPIC_GAP_DAYS = 30;
+
+// Prefer questions that separate previously indistinguishable pairs in the same bloc.
+// Break ties by turnout, then recency. Keep packages of related bills from dominating.
+function spread(pool: MatchCandidate[]) {
+  const sorted = [...pool].sort((a, b) => b.turnout - a.turnout || b.occurred_on.localeCompare(a.occurred_on) || b.id - a.id);
+  const out: MatchCandidate[] = [];
+  const separated = new Set<string>();
+  const days = new Set<string>();
+  const dates = new Map<string, number[]>();
+  while (out.length < QUESTIONS) {
+    let best: MatchCandidate | undefined;
+    let most = -1;
+    for (const v of sorted) {
+      if (days.has(v.occurred_on)) continue;
+      const day = Date.parse(v.occurred_on) / 86_400_000;
+      if (v.topics.some(topic => {
+        const used = dates.get(topic) ?? [];
+        return used.length >= PER_TOPIC || used.some(d => Math.abs(day - d) < TOPIC_GAP_DAYS);
+      })) continue;
+      const gain = v.pairs.filter(pair => !separated.has(pair.join(","))).length;
+      if (gain > most) { best = v; most = gain; }
+    }
+    if (!best) break;
+    out.push(best);
+    days.add(best.occurred_on);
+    for (const pair of best.pairs) separated.add(pair.join(","));
+    for (const topic of best.topics) dates.set(topic, [...dates.get(topic) ?? [], Date.parse(best.occurred_on) / 86_400_000]);
+  }
+  return out.sort((a, b) => a.occurred_on.localeCompare(b.occurred_on));
+}
+
+export function latestFull(pool: MatchCandidate[]) {
+  const terms = [...new Set(pool.map(v => v.term))].sort((a, b) => b - a);
+  let latest: MatchCandidate[] = [];
+  for (const term of terms) {
+    const set = spread(pool.filter(v => v.term === term));
+    if (set.length === QUESTIONS) return set;
+    if (!latest.length) latest = set;
+  }
+  return latest;
+}
+
+// Answers are positional. A previous quiz may use another order or an older term,
+// but every ID must still be eligible in the requested pool, exactly once.
+export function sharedQuestions(pool: MatchCandidate[], q: unknown) {
+  if (typeof q !== "string" || !/^[1-9]\d{0,9}(,[1-9]\d{0,9})*$/.test(q)) return null;
+  const ids = q.split(",").map(Number);
+  if (ids.length > QUESTIONS || new Set(ids).size !== ids.length) return null;
+  const term = pool.find(v => v.id === ids[0])?.term;
+  return ids.every(id => pool.some(v => v.id === id && v.term === term)) ? ids : null;
+}
