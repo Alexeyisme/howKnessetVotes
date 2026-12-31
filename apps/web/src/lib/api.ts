@@ -51,8 +51,12 @@ export interface VoteSummary extends Titled {
   stage: Stage | null;
   method: string;
   status: string;
-  bills: ({ id: number; title_he: string; topics: string[]; sides?: DebateSides | null; about?: BillAbout | null } & Titled)[];
+  bills: ({ id: number; title_he: string; published_on: string | null; topics: string[]; sides?: DebateSides | null; about?: BillAbout | null } & Titled)[];
   roll_call: Counts;
+  is_accepted: boolean | null;
+  official_totals: { for: number; against: number; abstain: number; is_accepted: boolean | null; source: string } | null;
+  totals_match: boolean | null;
+  excluded_from_official_total: number;
   blocs?: Blocs | null;
   faction_sides?: FactionSides | null;
   source_url: string;
@@ -76,9 +80,6 @@ export interface FactionBreakdown extends FactionNames {
 }
 
 export interface VoteDetail extends VoteSummary {
-  official_totals: { for: number; against: number; abstain: number; is_accepted: boolean | null; source: string } | null;
-  totals_match: boolean | null;
-  excluded_from_official_total: number;
   by_faction: FactionBreakdown[];
   members_without_records?: (PersonNames & { person_id: number; faction_id: number | null })[];
   /** factions that had members on the vote date and have no record in this vote (no record is not a choice) */
@@ -251,7 +252,10 @@ export interface BillSummary extends Titled {
   status_ar?: string | null;
   votes: number;
   last_vote_on: string | null;
+  reached_third_reading: boolean;
+  third_reading_accepted: boolean | null;
   passed_third_reading: boolean;
+  passage_source: "official" | "derived" | "bill_status" | null;
   source_url: string;
   sides?: DebateSides | null;
 }

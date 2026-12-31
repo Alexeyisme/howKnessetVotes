@@ -11,6 +11,12 @@ test("switching terms drops obsolete pairs, day links and cursors", () => {
   assert.equal(switchTerm("/factions", "term=25", ""), "/parties");
 });
 
+test("a party stays selected across terms while its vote cursor resets", () => {
+  assert.equal(switchTerm("/parties/likud", "term=19&view=all&cursor=x", "20"), "/parties/likud?view=all&term=20");
+  assert.equal(switchTerm("/parties/yesh-atid", "term=25", "16"), "/parties/yesh-atid?term=16");
+  assert.equal(switchTerm("/parties/likud", "term=19&cursor=x", ""), "/parties/likud");
+});
+
 test("vote filters validate calendar dates and preserve Hebrew titles", () => {
   assert.deepEqual(voteFilters({ term: "25", q: "  חוק ", date_from: "2024-02-29", date_to: "2024-02-30" }),
     { term: "25", q: "חוק", date_from: "2024-02-29" });

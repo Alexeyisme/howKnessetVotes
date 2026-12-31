@@ -18,7 +18,7 @@ from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
 from hkv.api.common import (COUNT_COLUMNS, COUNTS_NOTE, DEFAULT_DB, VOTE_FROM, VOTE_SELECT, Ballot, BallotList, Conn, FactionBreakdown, FactionWithoutRecords, MemberWithoutRecord, Meta,
-                            MotionType, OfficialTotals, Stage, VoteDetail, VoteDetailResponse, VoteList, attach_sides, counts, majority, mentioned_bills,
+                            MotionType, Stage, VoteDetail, VoteDetailResponse, VoteList, attach_sides, counts, majority, mentioned_bills,
                             title_query, vote_summary)
 from hkv.api.entities import router
 from hkv.api.match import router as match_router
@@ -139,11 +139,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
             raise HTTPException(404, "vote not found")
         detail = vote_summary(row)
         attach_sides(conn, [detail])
-        off = conn.execute(
-            """SELECT for_count, against_count, abstain_count, is_accepted, source FROM vote_result_official o
-               JOIN vote v ON v.id = o.vote_id WHERE v.knesset_vote_id = %s""", (vote_id,)).fetchone()
-        official = OfficialTotals(for_=off["for_count"], against=off["against_count"], abstain=off["abstain_count"],
-                                  is_accepted=off["is_accepted"], source=off["source"]) if off else None
         factions = conn.execute(
             f"""SELECT f.knesset_faction_id, f.name_he, a.role AS alignment, {COUNT_COLUMNS}, count(*) FILTER (WHERE b.faction_ambiguous) AS ambiguous
                 FROM ballot b JOIN vote v ON v.id = b.vote_id JOIN faction f ON f.id = b.faction_id
@@ -185,12 +180,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
             if fid in conflicts or matched.get(fid, 0) != recorded.get(fid, 0):
                 del seats[fid]
         silent = sorted(seats.keys() - recorded.keys(), key=lambda fid: (-seats[fid], names[fid]))
-        # compare with the official totals only the records the legacy source says were counted
-        counted = conn.execute(
-            """SELECT count(*) FILTER (WHERE b.choice = 'for') AS f, count(*) FILTER (WHERE b.choice = 'against') AS a,
-                      count(*) FILTER (WHERE b.choice = 'abstain') AS ab
-               FROM ballot b JOIN vote v ON v.id = b.vote_id WHERE v.knesset_vote_id = %s AND b.counted_in_official_total IS NOT FALSE""",
-            (vote_id,)).fetchone()
         dated = conn.execute("""SELECT occurred_basis, source_occurred_on, source_occurred_at, title_basis, source_title_he
                                 FROM vote WHERE knesset_vote_id = %s""",
                              (vote_id,)).fetchone()
@@ -202,11 +191,6 @@ def create_app(database_url: str | None = None) -> FastAPI:
                 source_occurred_at=dated["source_occurred_at"] if dated["occurred_basis"] else None,
                 title_basis=dated["title_basis"],
                 source_title_he=dated["source_title_he"] if dated["title_basis"] else None,
-                official_totals=official,
-                totals_match=None if official is None else (counted["f"], counted["a"], counted["ab"]) == (official.for_, official.against, official.abstain),
-                excluded_from_official_total=conn.execute(
-                    """SELECT count(*) AS n FROM ballot b JOIN vote v ON v.id = b.vote_id
-                       WHERE v.knesset_vote_id = %s AND b.counted_in_official_total IS FALSE""", (vote_id,)).fetchone()["n"],
                 by_faction=[FactionBreakdown(faction_id=f["knesset_faction_id"], name_he=f["name_he"].strip(), counts=counts(f),
                                              seats=seats.get(f["knesset_faction_id"]),
                                              majority=majority(counts(f)), ambiguous_records=f["ambiguous"],

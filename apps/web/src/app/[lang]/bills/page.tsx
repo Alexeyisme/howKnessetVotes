@@ -4,6 +4,7 @@ import { termNumber } from "@/lib/termScope";
 import { Title } from "@/components/Title";
 import { He, NextPage, withParams } from "@/components/ui";
 import { listBills } from "@/lib/api";
+import { billPassage, passageConflict, statusSaysPassed } from "@/lib/labels";
 import { getT } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,10 +18,10 @@ export default async function BillsPage({ searchParams }: PageProps<"/[lang]/bil
   const str = (k: string) => (typeof sp[k] === "string" && sp[k] ? (sp[k] as string) : undefined);
   const q = str("q")?.trim();
   const term = termNumber(sp.term);
-  const passed = str("passed");
+  const passed = ["1", "true"].includes(str("passed") ?? "") ? "1" : undefined;
   const topic = str("topic");
   const cursor = str("cursor");
-  const { data, next_cursor } = await listBills({ q: q && q.length >= 2 ? q : undefined, term, topic, third_reading: passed ? "true" : undefined, cursor, limit: "30" });
+  const { data, next_cursor } = await listBills({ q: q && q.length >= 2 ? q : undefined, term, topic, passed: passed ? "true" : undefined, cursor, limit: "30" });
 
   return (
     <div className="stack">
@@ -41,8 +42,9 @@ export default async function BillsPage({ searchParams }: PageProps<"/[lang]/bil
             <Link href={withParams(`/bills/${b.id}`, { term })} style={{ display: "block", fontWeight: 600, color: "var(--ink)" }}><Title he={b.title_he} t={b} compact /></Link>
             <span className="small muted">
               {t.d.common.term(b.term)} · {t.d.common.votesCount(b.votes)}{b.last_vote_on && ` · ${t.d.common.lastVote(t.date(b.last_vote_on))}`}
-              {b.passed_third_reading && ` · ${t.d.common.passedThird}`}
-              {b.status_he && !(b.passed_third_reading && b.status_he === "התקבלה בקריאה שלישית") && <> · {t.billStatus(b) ?? <He>{b.status_he}</He>}</>}
+              {b.passed_third_reading && ` · ${billPassage(b, t)}`}
+              {b.status_he && !(b.passed_third_reading && statusSaysPassed(b)) && <> · {t.d.vote.billStatus} · {t.billStatus(b) ?? <He>{b.status_he}</He>}</>}
+              {statusSaysPassed(b) && passageConflict(b, t) && ` · ${t.d.vote.unconfirmedPassage}`}
               {b.sides?.speakers || b.sides?.reservations ? ` · ${t.d.sides.counts(b.sides.speakers, b.sides.reservations)}` : null}
             </span>
           </li>

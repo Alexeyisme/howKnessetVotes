@@ -1,11 +1,7 @@
 "use client";
 
-// R6: one vote per card, For / Against / Skip, then the parties ranked by how often their majority chose what the
-// visitor chose (lib/match.ts). Answers live only in the URL (?q=vote ids&a=fas…, one letter per question, &step= while
-// editing), so a result is shareable, progress survives a reload or a language switch, and nothing is stored anywhere.
-
 import { useEffect, useMemo, useRef, useState } from "react";
-import { parseAnswers, scoreParties, type Answer, type MatchParty, type MatchVote, type Stand } from "@/lib/match";
+import { quizProgress, quizShareUrl, scoreParties, type QuizProgress, type Answer, type MatchParty, type MatchVote, type Stand } from "@/lib/match";
 import styles from "./MatchQuiz.module.css";
 
 /** Plain strings only (functions cannot cross into a client component): progress[i] for question i+1, agree[m][n]
@@ -13,40 +9,58 @@ import styles from "./MatchQuiz.module.css";
  *  precomputes them. */
 export interface MatchLabels {
   question: string; yes: string; no: string; skip: string; progress: string[]; resultTitle: string; agree: string[][];
-  again: string; share: string; copied: string; yours: string; passed: string; back: string; edit: string; finish: string;
+  again: string; share: string; shareNote: string; copied: string; yours: string; passed: string; back: string; edit: string; finish: string;
   insufficient: string; unranked: string; tied: string; coverage: string[];
   agreed: string; differed: string; excluded: string; noItems: string; partyChoice: string; review: string;
   stand: Record<Stand, string>; choice: Record<string, string>; sidesFor: string; sidesAgainst: string; sidesNote: string; aiSummary: string;
 }
 
-export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, labels, linkedSet }:
-  { term: number; votes: MatchVote[]; parties: MatchParty[]; initial: string; initialStep: string; locale: string; labels: MatchLabels; linkedSet: boolean }) {
-  const [answers, setAnswers] = useState<Answer[]>(() => parseAnswers(initial, votes.length));
-  const [index, setIndex] = useState(() => {
-    const length = parseAnswers(initial, votes.length).length;
-    return /^\d+$/.test(initialStep) && Number(initialStep) <= length ? Number(initialStep) : length;
-  });
-  // editing one answer of a finished quiz returns to the results instead of walking through the rest
-  const [editing, setEditing] = useState(() => parseAnswers(initial, votes.length).length === votes.length &&
-    /^\d+$/.test(initialStep) && Number(initialStep) < votes.length);
+export function MatchQuiz({ term, votes, parties, locale, labels, linkedSet }:
+  { term: number; votes: MatchVote[]; parties: MatchParty[]; locale: string; labels: MatchLabels; linkedSet: boolean }) {
+  const questions = votes.map(v => v.id).join(",");
+  const storageKey = "hkv.match." + questions;
+  const [progress, setProgress] = useState<QuizProgress | null>(null);
+  const { answers, index, editing } = progress ?? { answers: [], index: 0, editing: false };
   const [copied, setCopied] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const mounted = useRef(false);
   const done = index === votes.length;
   const current = votes[index];
 
+  // Caches and server-rendered pages never see answers. Import a shared link only for
+  // the exact ordered set validated by the server, then remove its fragment.
   useEffect(() => {
-    // keep the URL in sync so reloads, language switches and sharing work; no navigation, no history spam
+    function restore() {
+      const url = new URL(window.location.href);
+      const link = quizProgress(url.hash.slice(1), votes.length);
+      if (url.searchParams.get("q") === questions && link.answers.length) {
+        setProgress(link);
+        return;
+      }
+      let saved = "";
+      try { saved = sessionStorage.getItem(storageKey) ?? ""; } catch { /* in memory only */ }
+      setProgress(quizProgress(saved, votes.length));
+    }
+    restore();
+    window.addEventListener("hashchange", restore);
+    return () => window.removeEventListener("hashchange", restore);
+  }, [questions, storageKey, votes.length]);
+
+  useEffect(() => {
+    if (!progress) return;
     const url = new URL(window.location.href);
-    // Restart clears answers. Keep a linked selection intact across reloads and language switches.
-    if (answers.length || linkedSet) url.searchParams.set("q", votes.map((v) => v.id).join(","));
+    // Pin the public question order across updates, including a linked set after restart.
+    if (answers.length || linkedSet) url.searchParams.set("q", questions);
     else url.searchParams.delete("q");
-    if (answers.length) url.searchParams.set("a", answers.join(""));
-    else url.searchParams.delete("a");
-    if (index < answers.length) url.searchParams.set("step", String(index));
-    else url.searchParams.delete("step");
-    window.history.replaceState(null, "", url);
-  }, [answers, index, votes, linkedSet]);
+    if (new URLSearchParams(url.hash.slice(1)).has("a")) url.hash = "";
+    if (url.href !== window.location.href) window.history.replaceState(null, "", url);
+    try {
+      if (answers.length) {
+        const saved = new URLSearchParams({ a: answers.join(""), step: String(index), edit: editing ? "1" : "0" });
+        sessionStorage.setItem(storageKey, saved.toString());
+      } else sessionStorage.removeItem(storageKey);
+    } catch { /* storage disabled: keep answers in React state only */ }
+  }, [progress, answers, index, editing, linkedSet, questions, storageKey]);
 
   useEffect(() => {
     // move focus with the card so keyboard and screen-reader users start at the new question
@@ -63,13 +77,14 @@ export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, 
   const mine = (i: number) => answers[i] === "f" ? labels.choice.for : answers[i] === "a" ? labels.choice.against : labels.skip;
   const choose = (answer: Answer) => {
     const next = [...answers]; next[index] = answer;
-    setAnswers(next); setIndex(editing ? votes.length : index + 1); setEditing(false);
+    setProgress({ answers: next, index: editing ? votes.length : index + 1, editing: false });
   };
 
   async function share() {
     try {
-      if (navigator.share) await navigator.share({ url: window.location.href });
-      else { await navigator.clipboard.writeText(window.location.href); setCopied(true); setTimeout(() => setCopied(false), 2000); }
+      const url = quizShareUrl(window.location.href, questions, answers);
+      if (navigator.share) await navigator.share({ url });
+      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); }
     } catch { /* cancelled */ }
   }
 
@@ -104,8 +119,8 @@ export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, 
           <button type="button" className={styles.skip} aria-pressed={answers[index] === "s"} onClick={() => choose("s")}>{labels.skip}</button>
         </div>
         <div className={styles.actions}>
-          <button type="button" disabled={index === 0} onClick={() => { setIndex(index - 1); setEditing(false); }}>{labels.back}</button>
-          {answers.length === votes.length && <button type="button" onClick={() => { setIndex(votes.length); setEditing(false); }}>{labels.finish}</button>}
+          <button type="button" disabled={index === 0} onClick={() => setProgress({ answers, index: index - 1, editing: false })}>{labels.back}</button>
+          {answers.length === votes.length && <button type="button" onClick={() => setProgress({ answers, index: votes.length, editing: false })}>{labels.finish}</button>}
         </div>
       </div>
     </section>
@@ -148,9 +163,10 @@ export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, 
         {breakdown(p)}
       </li>)}</ul>
     </details>}
+    {ranked.length > 0 && <p id="share-note" className="small muted">{labels.shareNote}</p>}
     <div className={styles.actions}>
-      {ranked.length > 0 && <button type="button" onClick={share}>{copied ? labels.copied : labels.share}</button>}
-      <button type="button" onClick={() => { setAnswers([]); setIndex(0); setEditing(false); }}>{labels.again}</button>
+      {ranked.length > 0 && <button type="button" aria-describedby="share-note" onClick={share}>{copied ? labels.copied : labels.share}</button>}
+      <button type="button" onClick={() => setProgress({ answers: [], index: 0, editing: false })}>{labels.again}</button>
     </div>
     <section className={styles.review}>
       <h3>{labels.yours}</h3>
@@ -160,7 +176,7 @@ export function MatchQuiz({ term, votes, parties, initial, initialStep, locale, 
             ? <><a href={`/${locale}/votes/${v.id}?term=${term}`} dir="auto">{v.title}</a><span className={`he ${styles.answerTr} small`} lang="he" dir="rtl">{v.title_he}</span></>
             : <a href={`/${locale}/votes/${v.id}?term=${term}`} className="he" lang="he" dir="rtl">{v.title_he}</a>}
           <p className="small muted">{labels.yours}: {mine(i)} · {labels.passed}: {v.outcome} ({v.line})</p>
-          <button type="button" onClick={() => { setIndex(i); setEditing(true); }}>{labels.edit} · {labels.progress[i]}</button>
+          <button type="button" onClick={() => setProgress({ answers, index: i, editing: true })}>{labels.edit} · {labels.progress[i]}</button>
         </li>)}
       </ol>
     </section>

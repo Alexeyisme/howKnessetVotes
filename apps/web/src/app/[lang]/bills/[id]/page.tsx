@@ -5,7 +5,7 @@ import Link from "@/components/Link";
 import { Summary, Title, titleText } from "@/components/Title";
 import { He, PersonName, VoteLine, VoteList } from "@/components/ui";
 import { getBill, type MotionType, NotFound } from "@/lib/api";
-import { MAIN_MOTIONS, verdict } from "@/lib/labels";
+import { MAIN_MOTIONS, passageConflict, verdict, voteTally } from "@/lib/labels";
 import { getT } from "@/i18n/server";
 
 async function load(idParam: string) {
@@ -28,6 +28,7 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
   const bill = await load((await params).id);
   const t = await getT();
   const d = t.d.bill;
+  const conflict = passageConflict(bill, t);
   const initiators = bill.initiators.filter((i) => i.role === "initiator");
   const joined = bill.initiators.filter((i) => i.role !== "initiator");
   const milestones = bill.timeline.filter((v) => MAIN_MOTIONS.includes(v.motion_type as MotionType) || v.motion_type === "reject_bill");
@@ -42,6 +43,7 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
         </p>
         <Title as="h1" he={bill.title_he} t={bill} page={`/bills/${bill.id}`} />
         {bill.status_he && <p style={{ marginTop: 8 }}><span className="badge" title={bill.status_he}>{d.status} {t.billStatus(bill) ?? <He>{bill.status_he}</He>}</span></p>}
+        {conflict && <p className="note small" style={{ marginTop: 6 }}>{conflict}</p>}
         {bill.topics.length > 0 && (
           <p className="small" style={{ marginTop: 8 }}>
             {d.topics}{" "}
@@ -104,8 +106,8 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
             const out = verdict(v, t);
             return (
               <VoteLine key={v.id} vote={v}>
-                {out ? <strong>{out.text}</strong> : <span className="small muted">{t.d.rc.noRollCall}</span>}
-                <span className="small num muted">{v.roll_call.total_records ? t.d.rc.line(v.roll_call.for, v.roll_call.against, v.roll_call.abstain) : ""}</span>
+                {out ? <strong>{out.text}</strong> : !v.roll_call.total_records && !v.official_totals && <span className="small muted">{t.d.rc.noRollCall}</span>}
+                <span className="small num muted">{(v.official_totals || v.roll_call.total_records > 0) && voteTally(v, t).summary}</span>
               </VoteLine>
             );
           })}
@@ -125,7 +127,7 @@ export default async function BillPage({ params }: PageProps<"/[lang]/bills/[id]
             {others.map((v) => (
               <VoteLine key={v.id} vote={v}>
                 <span className="num">
-                  {v.roll_call.total_records ? t.d.rc.line(v.roll_call.for, v.roll_call.against, 0) : t.d.rc.noRollCall}
+                  {v.official_totals || v.roll_call.total_records ? voteTally(v, t).summary : t.d.rc.noRollCall}
                 </span>
                 {v.motion_type && <span className="small muted">{t.d.motion[v.motion_type]}</span>}
               </VoteLine>

@@ -5,7 +5,7 @@ import { TrackButton } from "@/components/TrackedMember";
 import { Title } from "@/components/Title";
 import { ChoiceMark, FactionName, He, NextPage, RateStat, Stat, Stats, Tabs, VoteLine, VoteList, withParams } from "@/components/ui";
 import { getMember, getMemberKeyVotes, getMemberVotes, listTopics, NotFound } from "@/lib/api";
-import { verdict } from "@/lib/labels";
+import { verdict, voteTally } from "@/lib/labels";
 import { termRanges } from "@/lib/terms";
 import { getT } from "@/i18n/server";
 import styles from "./member.module.css";
@@ -133,6 +133,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
           <ul className={styles.key}>
             {key.votes.map((v) => {
               const out = verdict(v.vote, t);
+              const tally = voteTally(v.vote, t);
               return (
                 <li key={v.vote.id}>
                   <span className={styles.keyChoice} data-none={v.choice ? undefined : ""}>
@@ -140,7 +141,7 @@ export default async function MemberPage({ params, searchParams }: PageProps<"/[
                   </span>
                   <span className={styles.keyVote}>
                     <Link href={`/votes/${v.vote.id}?term=${v.vote.term}`}><Title he={v.vote.title_he} t={v.vote} compact /></Link>
-                    <span className="small muted">{t.date(v.vote.occurred_on)}{out && ` · ${out.text}`}</span>
+                    <span className="small muted">{t.date(v.vote.occurred_on)}{out && ` · ${out.text} · ${tally.note ? tally.summary : tally.source}`}</span>
                   </span>
                 </li>
               );

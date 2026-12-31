@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { MatchQuiz } from "@/components/MatchQuiz";
 import { latestFull, sharedQuestions, MIN_COMPARABLE, type MatchParty, type MatchSide, type MatchVote, type Stand } from "@/lib/match";
 import { getVote, matchCandidates, type ProseText } from "@/lib/api";
-import { verdict } from "@/lib/labels";
+import { verdict, voteTally } from "@/lib/labels";
 import { getT } from "@/i18n/server";
 import { About } from "@/components/About";
 import Link from "@/components/Link";
@@ -38,11 +38,10 @@ export default async function MatchPage({ searchParams }: PageProps<"/[lang]/mat
       const tr = t.locale !== "he" ? a.text : null;
       return { text: tr ?? a.text_he, he: !tr, made: t.d.sides.made(a.speakers) };
     };
-    return { id: v.id, date: t.date(v.occurred_on), title_he: v.title_he, title: t.locale !== "he" ? v.title ?? null : null, outcome: out?.text ?? "", line: t.d.rc.line(v.roll_call.for, v.roll_call.against, v.roll_call.abstain), stands,
+    return { id: v.id, date: t.date(v.occurred_on), title_he: v.title_he, title: t.locale !== "he" ? v.title ?? null : null, outcome: out?.text ?? "", line: voteTally(v, t).summary, stands,
              about: described?.about ? <About about={described.about} bill={described.id} /> : null,
              sides: sides?.argument_for && sides.argument_against ? { for: side(sides.argument_for), against: side(sides.argument_against) } : null };
   });
-  const answers = typeof sp.a === "string" && ids ? sp.a : "";
 
   return (
     <div className="stack">
@@ -58,12 +57,12 @@ export default async function MatchPage({ searchParams }: PageProps<"/[lang]/mat
             <p>{d.scoring(MIN_COMPARABLE)}</p>
           </details>
           {votes.length < MIN_COMPARABLE && <p className="note">{d.few}</p>}
-          <MatchQuiz term={details[0].term} key={votes.map((v) => v.id).join(",")} votes={votes} parties={[...parties.values()]} initial={answers} linkedSet={linkedSet}
-                     initialStep={typeof sp.step === "string" ? sp.step : ""} locale={t.locale}
+          <MatchQuiz term={details[0].term} key={votes.map((v) => v.id).join(",")} votes={votes} parties={[...parties.values()]} linkedSet={linkedSet}
+                     locale={t.locale}
                      labels={{ question: d.question, yes: d.yes, no: d.no, skip: d.skip, resultTitle: linkedSet ? d.linkedResultTitle : d.resultTitle,
                                progress: votes.map((_, i) => d.progress(i + 1, votes.length)),
                                agree: Array.from({ length: votes.length + 1 }, (_, m) => Array.from({ length: m + 1 }, (_, n) => d.agree(n, m))),
-                               again: d.again, share: d.share, copied: d.copied, yours: d.yours, passed: d.passed,
+                               again: d.again, share: d.share, shareNote: d.shareNote, copied: d.copied, yours: d.yours, passed: d.passed,
                                back: d.back, edit: d.edit, finish: d.finish, unranked: d.unranked, tied: d.tied,
                                agreed: d.agreed, differed: d.differed, excluded: d.excluded, noItems: d.noItems,
                                partyChoice: d.partyChoice, review: d.review, stand: d.stand,

@@ -1,13 +1,28 @@
 // Against the local December 2026 data copy. Same setup as historical-navigation.mjs.
+// Set UMAMI_WEBSITE_ID on the local server to exercise the tracker configuration as well.
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH });
 try {
-  const page = await browser.newPage({ baseURL: process.argv[2] ?? "http://127.0.0.1:3000", viewport: { width: 375, height: 812 } });
-  page.setDefaultTimeout(10000);
+  const baseURL = process.argv[2] ?? "http://127.0.0.1:3000";
+  const context = await browser.newContext({ baseURL, viewport: { width: 375, height: 812 } });
+  context.setDefaultTimeout(10000);
   const errors = [];
-  page.on("pageerror", e => errors.push(e.message));
+  context.on("weberror", e => errors.push(e.error().message));
+  const page = await context.newPage();
+  // The Next.js server runs without the analytics proxy. Exercise the URL and referrer
+  // configuration with a local stand-in and never send test choices to an analytics service.
+  await context.route("**/u/script.js", route => route.fulfill({
+    contentType: "text/javascript",
+    body: `if (document.currentScript.dataset.excludeHash !== "true") throw Error("Analytics would capture shared answers");
+           const clean = window[document.currentScript.dataset.beforeSend];
+           const payload = clean("event", { url: location.href, referrer: document.referrer });
+           const sample = clean("event", { url: "/en/search?q=education", referrer: "/en/match?q=42&a=f" });
+           if (sample.url !== "/en/search?q=education" || sample.referrer !== "/en/match") throw Error("Unsafe quiz referrer");
+           fetch("/u/api/send", { method: "POST", body: JSON.stringify(payload) });`,
+  }));
+  await context.route("**/u/api/send", route => route.fulfill({ json: {} }));
   const visit = async path => {
     const response = await page.goto(path);
     assert.equal(response.status(), 200, path);
@@ -64,44 +79,123 @@ try {
     await belowHeader("#matrix");
   }
 
+  // A secondary bill vote needs the full roll-call tally, including abstentions.
+  for (const [lang, expected] of Object.entries({
+    en: "7 for · 1 against · 1 abst.", ru: "7 за · 1 против · 1 возд.",
+    he: "7 בעד · 1 נגד · 1 נמנעו", ar: "7 مع · 1 ضد · 1 امتنعوا",
+  })) {
+    await visit(`/${lang}/bills/1057303`);
+    const vote = page.locator('main details li:has(a[href*="/votes/46693?"])');
+    await page.locator('main details:has(a[href*="/votes/46693?"]) > summary').click();
+    await vote.getByText(expected).waitFor();
+  }
+
+  // Only the first request for a pre-existing query-string share can include answers.
+  const linked = "46611,46496,46462,46355,46670,46298";
+  const legacy = new URL(`/en/match?term=25&q=${linked}&a=ffffff&step=3`, baseURL);
+  const sensitive = /(?:[?#&]|%3f|%23|%26)(?:a|step)(?:=|%3d)/i;
+  context.on("request", req => {
+    const incoming = req.isNavigationRequest() && req.url() === legacy.href;
+    const fields = [incoming ? "" : req.url(), req.headers().referer, req.postData()];
+    if (fields.some(field => field && sensitive.test(field))) errors.push("Private answers in " + req.resourceType());
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "share", { value: async ({ url }) => { window.sharedUrl = url; } });
+  });
+  const progress = n => page.locator(`main progress[value="${n}"]`).waitFor();
+  const clean = () => assert.doesNotMatch(page.url(), sensitive);
   await visit("/en/match?term=25");
   await page.getByRole("button", { name: "For", exact: true }).click();
-  await page.waitForURL(u => u.searchParams.get("a") === "f");
+  await progress(1);
+  await page.waitForURL(u => u.searchParams.has("q"));
+  clean();
   const url = new URL(page.url());
   assert.equal(url.searchParams.get("q").split(",").length, 12);
-  await visit("/he/match" + url.search);
-  assert.equal(await page.locator("main progress").getAttribute("value"), "1");
+
+  // Opening the question URL in another tab starts a separate quiz.
+  const other = await context.newPage();
+  await other.goto(url.href);
+  await other.getByRole("button", { name: "Skip", exact: true }).click();
+  await other.locator('main progress[value="1"]').waitFor();
+  await other.close();
+
+  await page.reload();
+  await progress(1);
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await progress(0);
+  await page.locator(".lang-menu summary").click();
+  await page.locator('.lang-menu a[lang="he"]').click();
+  await page.waitForURL(u => u.pathname === "/he/match");
+  await page.locator("main button[aria-pressed]").first().and(page.locator('[aria-pressed="true"]')).waitFor();
+  await progress(0);
+  clean();
 
   // Finish with a single winner, then edit an answer and return to the results.
-  url.searchParams.set("a", "fffffafffff");
   for (const lang of ["ru", "he", "ar", "en"]) {
-    await visit(`/${lang}/match` + url.search);
+    await visit(`/${lang}/match${url.search}#a=fffffafffff`);
+    await progress(11);
+    clean();
     await page.locator("main button[aria-pressed]").first().click();
     await belowHeader("main h2");
     await belowHeader("main ol li:first-child strong a");
   }
   assert.equal(await page.locator("main ol li strong a").first().innerText(), "Otzma Yehudit");
   await page.getByRole("button", { name: /^Edit answer/ }).first().click();
+  await progress(0);
+  clean();
   await page.getByRole("button", { name: "Against", exact: true }).click();
   await belowHeader("main ol li:first-child strong a");
+  assert.equal(await page.evaluate(() => window.sharedUrl), undefined);
+  await page.getByText(/shared link.*each of your answers/).waitFor();
+  await page.getByRole("button", { name: "Share your result" }).click();
+  const shared = new URL(await page.evaluate(() => window.sharedUrl));
+  assert.equal(shared.searchParams.get("q"), url.searchParams.get("q"));
+  assert.equal(shared.hash, "#a=affffaffffff");
+  assert.doesNotMatch(shared.search, sensitive);
+  clean();
+  await page.getByRole("button", { name: "Start over" }).click();
+  await progress(0);
+  await page.waitForURL(u => !u.searchParams.has("q"));
+  await visit(shared.href);
+  await page.getByRole("button", { name: "Share your result" }).waitFor();
+  clean();
+  await page.getByRole("button", { name: "Start over" }).click();
+  await progress(0);
+  await page.reload();
+  await progress(0);
 
   // These six eligible questions from three sitting days cannot be an automatic set.
-  const linked = "46611,46496,46462,46355,46670,46298";
-  await visit(`/en/match?term=25&q=${linked}&a=ffffff`);
+  await visit(legacy.href);
+  await progress(3);
+  clean();
+  await page.getByRole("button", { name: "See results" }).click();
+  await page.getByRole("button", { name: "Start over" }).waitFor();
   assert.match(await page.locator("main").innerText(), /different selection of votes/);
   assert.match(await page.locator("main h2").innerText(), /votes in this link/);
   await page.getByRole("button", { name: "Start over" }).click();
-  await page.waitForURL(u => !u.searchParams.has("a"));
+  await progress(0);
   assert.equal(new URL(page.url()).searchParams.get("q"), linked);
   await page.reload();
   assert.equal(await page.locator("main progress").getAttribute("max"), "6");
   await page.getByRole("link", { name: /Take the current quiz/ }).click();
   await page.waitForURL(u => !u.searchParams.has("q") && u.searchParams.get("term") === "25");
   assert.equal(await page.locator("main progress").getAttribute("max"), "12");
-  await visit("/en/match?term=24&q=41904,37796&a=fa");
-  assert.equal(await page.locator("main progress").getAttribute("value"), "0");
+  await visit("/en/match?term=24&q=41904,37796#a=fa");
+  await page.waitForURL(u => !u.hash);
+  await progress(0);
+
+  // With storage unavailable, the visitor can still answer in memory and navigate away.
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", { get() { throw new DOMException("Blocked", "SecurityError"); } });
+  });
+  await visit("/en/match?term=25");
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await progress(1);
+  clean();
+  await page.locator('.site-header .nav a[href^="/en/votes"]').click();
+  await page.waitForURL(u => u.pathname === "/en/votes");
   assert.deepEqual(errors, []);
-  console.log("Topic links, MK tracking and shared quizzes passed.");
+  console.log("Topic links, MK tracking, bill tallies, quiz privacy and sharing passed.");
 } finally {
   await browser.close();
 }

@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getVote, NotFound } from "@/lib/api";
 import { Frame, og, OG_SIZE, OG_TYPE, ogFonts, ogT, PlenumBar, Row, T, visual } from "@/lib/og";
-import { verdict } from "@/lib/labels";
+import { verdict, voteTally } from "@/lib/labels";
 import { speakerRound } from "@/lib/speaker";
 import { DIR } from "@/i18n/config";
 
@@ -18,12 +18,11 @@ export default async function Image({ params }: { params: Promise<{ lang: string
   if (!vote) {
     return new ImageResponse(<Frame locale={L} siteName={t.d.site.name}><div style={{ fontSize: 48 }}><T locale={L}>{t.d.vote.notFound}</T></div></Frame>, { ...size, fonts });
   }
-  const rc = vote.roll_call;
-  const cast = rc.for + rc.against + rc.abstain;
+  const { counts, cast, line, source, note, rawLine } = voteTally(vote, t);
   // one vote of a Speaker's election held as several has no outcome of its own (lib/voteKinds.ts)
   const round = await speakerRound(vote);
   const out = round ? { text: t.d.vote.round.one(round.length), accepted: null } : verdict(vote, t);
-  const meta = [t.date(vote.occurred_on), vote.stage && vote.stage !== "not_applicable" ? t.d.stage[vote.stage] : null].filter(Boolean).join(" · ");
+  const meta = [t.date(vote.occurred_on), vote.stage && vote.stage !== "not_applicable" ? t.d.stage[vote.stage] : null, cast > 0 ? source : null].filter(Boolean).join(" · ");
   // the title in the page's language where there is a translation, like the page itself; else the Hebrew original
   const translated = L === "he" ? null : vote[`title_${L}`];
   const rtl = DIR[L] === "rtl";
@@ -51,12 +50,16 @@ export default async function Image({ params }: { params: Promise<{ lang: string
         )}
         {cast > 0 && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12, marginTop: "auto", width: "100%" }}>
-            <PlenumBar c={rc} />
+            <PlenumBar c={counts} />
             <Row locale={L} style={{ justifyContent: "space-between", fontSize: 30, color: og.INK2 }}>
-              <span><T locale={L}>{t.d.rc.line(rc.for, rc.against, rc.abstain)}</T></span>
+              <span><T locale={L}>{line}</T></span>
               <span style={{ color: og.MUTED }}><T locale={L}>{t.d.rc.cast120(cast)}</T></span>
             </Row>
-            {vote.blocs?.contested && (
+            {rawLine || note ? (
+              <Row locale={L} style={{ fontSize: 23, color: og.INK2 }}>
+                <T locale={L}>{[rawLine && t.d.vote.rollCallLabel, rawLine, note].filter(Boolean).join(" · ")}</T>
+              </Row>
+            ) : vote.blocs?.contested && (
               <Row locale={L} style={{ fontSize: 30, fontWeight: 700, color: og.INK2 }}><T locale={L}>{t.d.blocs.short(vote.blocs.coalition, vote.blocs.opposition)}</T></Row>
             )}
           </div>

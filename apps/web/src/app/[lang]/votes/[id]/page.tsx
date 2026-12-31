@@ -10,7 +10,7 @@ import { Sides } from "@/components/Sides";
 import { Summary, Title, titleText } from "@/components/Title";
 import { FactionBreakdown, Legend } from "@/components/FactionBreakdown";
 import { getBallots, getBill, getVote, NotFound, type Ballot, type BillDetail, type Counts, type FactionNames, type VoteDetail } from "@/lib/api";
-import { bidiSafe, FEW_VOTES, fold, missingRollCallText, verdict } from "@/lib/labels";
+import { bidiSafe, FEW_VOTES, fold, missingRollCallText, verdict, voteTally } from "@/lib/labels";
 import { speakerRound } from "@/lib/speaker";
 import { KIND_SOURCE, voteKind } from "@/lib/voteKinds";
 import { voteKindText } from "@/i18n/content/voteKinds";
@@ -186,7 +186,19 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
   // votes not on a bill: what this kind of vote decides, from the law or the Rules of Procedure it links to
   const kind = vote.bills.length === 0 ? voteKind(vote) : null;
   const kindText = kind ? voteKindText(t.locale, kind) : null;
-  const cast = rc.for + rc.against + rc.abstain;
+  const { counts, cast, source, rawLine, note } = voteTally(vote, t);
+  const provenance = (
+    <>
+      <p className="small muted">{t.d.rc.cast120(cast)}{vote.official_totals
+        ? (outcome?.derived ? ` · ${source}` : d.official) : d.derived}</p>
+      {(rawLine || note) && (
+        <p className="small" style={{ marginTop: 6 }}>
+          {rawLine && <>{d.rollCallLabel} · <span className="num">{rawLine}</span>. </>}
+          {note}{" "}<a href="#numbers">{d.numbers}</a>
+        </p>
+      )}
+    </>
+  );
   const rows = hasRollCall ? ballotRows(vote, ballots, t) : [];
   const factionOptions = vote.by_faction.map((f) => ({ id: f.faction_id, name: t.faction(f) }));
 
@@ -229,20 +241,19 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
         )}
         {round && (
           <div className={styles.verdict}>
-            <p><strong>{d.round.one(round.length)}</strong><span className="num">{d.resultLine(rc.for, rc.against, rc.abstain)}</span></p>
-            <PlenumBar c={rc} label={t.d.rc.cast120(cast)} />
-            <p className="small muted">{t.d.rc.cast120(cast)}{outcome ? (outcome.derived ? d.derived : d.official) : ""}</p>
+            <p><strong>{d.round.one(round.length)}</strong><span className="num">{d.resultLine(counts.for, counts.against, counts.abstain)}</span></p>
+            <PlenumBar c={counts} label={t.d.rc.cast120(cast)} />
+            {provenance}
             <p className="small" style={{ marginTop: 4 }}>{d.round.lead(round.length)}</p>
             <ul className={styles.round}>
               {round.map((r) => {
                 // the candidate's name; else the source's subject when it tells the votes apart ("הצבעה" does not)
                 const label = r.candidate ? t.person(r.candidate)
                   : r.vote.subject_he && subjectsDiffer ? <span className="he" lang="he" dir="rtl">{bidiSafe(r.vote.subject_he)}</span> : d.round.voteNo(r.vote.id);
-                const c = r.vote.roll_call;
                 return (
                   <li key={r.vote.id}>
                     {r.vote.id === vote.id ? <strong>{label}</strong> : <Link href={`/votes/${r.vote.id}?term=${vote.term}`}>{label}</Link>}
-                    {" — "}<span className="num">{t.d.rc.line(c.for, c.against, c.abstain)}</span>
+                    {" — "}<span className="num">{voteTally(r.vote, t).summary}</span>
                     {r.vote.id === vote.id && <span className="muted"> ({d.round.current})</span>}
                   </li>
                 );
@@ -253,10 +264,10 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
         )}
         {!round && outcome && (
           <div className={styles.verdict} data-accepted={outcome.accepted ? "yes" : "no"}>
-            <p><strong>{outcome.text}</strong><span className="num">{d.resultLine(rc.for, rc.against, rc.abstain)}</span></p>
+            <p><strong>{outcome.text}</strong><span className="num">{d.resultLine(counts.for, counts.against, counts.abstain)}</span></p>
             {/* the whole plenum as the track: 5 for, 0 against reads as a low-turnout vote, not as a landslide */}
-            <PlenumBar c={rc} label={t.d.rc.cast120(cast)} />
-            <p className="small muted">{t.d.rc.cast120(cast)}{outcome.derived ? d.derived : d.official}</p>
+            <PlenumBar c={counts} label={t.d.rc.cast120(cast)} />
+            {provenance}
             {/* who stood where, with the outcome: the table below has the detail */}
             {vote.blocs?.contested && <p className={`small num ${styles.who}`}><strong>{t.d.blocs.short(vote.blocs.coalition, vote.blocs.opposition)}</strong></p>}
             {sidesNamed && (
@@ -378,7 +389,12 @@ export default async function VotePage({ params, searchParams }: PageProps<"/[la
       {/* the trust layer: raw tallies, official totals and the reconciliation, below the answer */}
       <details className={`card ${styles.details}`}>
         <summary className="section-title">{d.numbers}</summary>
-        {hasRollCall && <Tally c={rc} />}
+        {hasRollCall && (
+          <>
+            <p id="numbers" className="small" style={{ scrollMarginBlockStart: 155 }}>{d.resultTitle}</p>
+            <Tally c={rc} />
+          </>
+        )}
         {vote.official_totals && (
           <p className="small" style={{ marginTop: 12 }}>
             {d.officialTotals(vote.official_totals.for, vote.official_totals.against, vote.official_totals.abstain)}

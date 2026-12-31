@@ -1,6 +1,7 @@
 import Link from "./Link";
 import { VoteCard, VoteCards } from "./VoteCard";
-import { getFactionVotes, listVotes, type FactionVote, type VoteSummary } from "@/lib/api";
+import { getFactionVotes, listVotes, type FactionSummary, type VoteSummary } from "@/lib/api";
+import { joinPartyVotes, type PartyPosition } from "@/lib/partyVotes";
 import { MAIN_MOTIONS } from "@/lib/labels";
 import { repeatsKind } from "@/lib/voteKinds";
 import { getT } from "@/i18n/server";
@@ -19,7 +20,7 @@ export const FILTERS: { key: string; params: Record<string, string | string[]> }
   { key: "all", params: {} },
 ];
 
-type Row = { vote: VoteSummary; party?: FactionVote };
+type Row = { vote: VoteSummary; positions?: PartyPosition[] };
 
 /** A topic's matrix tabs preserve the same view and page that the feed reads. */
 export function feedSelection(sp: Record<string, string | string[] | undefined>) {
@@ -30,12 +31,12 @@ export function feedSelection(sp: Record<string, string | string[] | undefined>)
 }
 
 /** The vote list with its view chips and paging, on /votes, topic pages (`filter`: the topic) and party pages
- *  (`faction`: the party's list, each card saying how its majority voted; `keep`: query parameters the view links
+ *  (`factions`: the party's lists in one term, each card showing the participating lists' majorities; `keep`: query parameters the view links
  *  carry). When the visitor has not picked a view and the default one is empty, `fallback` is shown instead (a topic
  *  with no contested votes shows its final votes). */
-export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fallback, faction, keep = {}, lead, compact = false }: {
+export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fallback, factions, keep = {}, lead, compact = false }: {
   base: string; sp: Record<string, string | string[] | undefined>; filter?: Record<string, string>;
-  defaultView?: string; fallback?: string; faction?: { id: number; name: string }; keep?: Record<string, string>;
+  defaultView?: string; fallback?: string; factions?: FactionSummary[]; keep?: Record<string, string>;
   /** on a phone: the outcome, the title, the tally and the party's line only (a party page: a full card was a screen each) */
   compact?: boolean;
   /** a chip before the views that leads to a page of its own (the new Knesset's overview, which is what `base` alone
@@ -46,9 +47,14 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
   const d = t.d.votes;
   const { picked, cursor } = feedSelection(sp);
   const load = async (params: Record<string, string | string[] | undefined>): Promise<{ rows: Row[]; next: string | null; total?: number | null }> => {
-    if (faction) {
-      const r = await getFactionVotes(faction.id, params);
-      return { rows: r.data.map((x) => ({ vote: x.vote, party: x })), next: r.next_cursor };
+    if (factions?.length) {
+      // Both endpoints use the same (date, vote ID) cursor and limit. Each list's page therefore
+      // contains every one of its positions needed for this page of the union, including overlaps.
+      const [union, lists] = await Promise.all([
+        factions.length > 1 ? listVotes({ ...params, faction: factions.map(f => String(f.id)) }) : null,
+        Promise.all(factions.map(async faction => ({ faction, page: await getFactionVotes(faction.id, params) }))),
+      ]);
+      return joinPartyVotes(lists, union);
     }
     const r = await listVotes(params);
     return { total: r.total, rows: r.data.map((vote) => ({ vote })), next: r.next_cursor };
@@ -73,10 +79,17 @@ export async function VoteFeed({ base, sp, filter = {}, defaultView = "main", fa
                  primary={lead ? ["main", "all"] : [defaultView, "contested", "all", ...(picked ? [] : [view.key])]} />
       {res.total != null && <p className="small muted">{t.d.common.votesCount(res.total)}</p>}
       <VoteCards>
-        {res.rows.map(({ vote, party }, i) => (
+        {res.rows.map(({ vote, positions }, i) => (
           <VoteCard key={vote.id} vote={vote} term={filter.term ?? keep.term} showMotion={view.key === "all"} brief={repeatsKind(res.rows.map((r) => r.vote), i)} compact={compact}
-                    note={party && <><strong>{faction!.name}: {t.d.majority[party.majority]}</strong>{" "}
-                      <span className="num muted">({t.d.rc.line(party.faction_counts.for, party.faction_counts.against, party.faction_counts.abstain)})</span></>} />
+                    note={positions?.map(({ faction, majority, faction_counts: c }) => (
+                      <span key={faction.id} style={{ display: "block" }}>
+                        <strong>
+                          <bdi>{t.faction(faction)}</bdi>
+                          {positions.length > 1 && ` (${t.period(faction.valid.valid_from, faction.valid.valid_to)})`}: {t.d.majority[majority]}
+                        </strong>{" "}
+                        <span className="num muted">({t.d.breakdown.counts({ ...c, other: c.total_records - c.for - c.against - c.abstain - c.present_not_voting })})</span>
+                      </span>
+                    ))} />
         ))}
       </VoteCards>
       {res.rows.length === 0 && (

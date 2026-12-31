@@ -3,7 +3,7 @@
 
 import { listVotes, type VoteSummary } from "./api";
 import { digestDays, type DayDigest, type DigestWords } from "./digest";
-import { verdict } from "./labels";
+import { verdict, voteTally } from "./labels";
 import { isLocale, localize, type Locale } from "@/i18n/config";
 import { makeT } from "@/i18n/server";
 
@@ -18,7 +18,7 @@ export function digestWords(locale: Locale): DigestWords {
     dayTitle: (on) => d.dayTitle(t.date(on)),
     summary: d.summary,
     outcome: (v) => verdict(full(v), t),
-    counts: (v) => t.d.rc.line(v.roll_call.for, v.roll_call.against, v.roll_call.abstain),
+    counts: (v) => voteTally(full(v), t).summary,
     contested: (v) => (v.blocs ? t.d.blocs.contested : t.d.votes.filters.opposed),
     motions: d.motions, more: d.more, allVotes: d.allVotes.replace(/\s*[→←]$/, ""),
     feedTitle: d.feedTitle, feedSubtitle: d.feedSubtitle,

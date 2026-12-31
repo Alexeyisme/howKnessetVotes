@@ -1,7 +1,7 @@
 import Link from "./Link";
 import { Title } from "./Title";
 import { getVote, listVotes, termGovernment, type FactionNames, type VoteDetail, type VoteSummary } from "@/lib/api";
-import { partialTurnout, verdict } from "@/lib/labels";
+import { partialTurnout, verdict, voteTally } from "@/lib/labels";
 import { swornNote } from "@/lib/sworn";
 import { speakerRound, type RoundVote } from "@/lib/speaker";
 import { byDay, cell, likeKey, numbered, twoGroups, type Cell } from "@/lib/termNow";
@@ -41,7 +41,7 @@ export async function TermNow({ term, startedOn }: { term: number; startedOn: st
     for (const f of x.factions_without_records ?? []) factions.set(f.faction_id, { ...f, size: Math.max(factions.get(f.faction_id)?.size ?? 0, f.members) });
   }
   const ids = (xs?: { id: number }[]) => (xs ?? []).map((f) => f.id);
-  const groups = twoGroups(votes.filter((v) => v.roll_call.for + v.roll_call.against + v.roll_call.abstain >= MIN_CAST)
+  const groups = twoGroups(votes.filter((v) => voteTally(v, t).cast >= MIN_CAST)
     .map((v) => ({ for: ids(v.faction_sides?.for_factions), against: ids(v.faction_sides?.against_factions) })));
   const rank = (id: number) => (groups?.a.includes(id) ? 0 : groups?.b.includes(id) ? 1 : 2);
   const rows = [...factions.entries()].sort(([a, x], [b, y]) => rank(a) - rank(b) || y.size - x.size || a - b);
@@ -83,11 +83,10 @@ export async function TermNow({ term, startedOn }: { term: number; startedOn: st
   };
   const outcome = (v: VoteSummary) => {
     const out = verdict(v, t);
-    const rc = v.roll_call;
     return (
       <span className="small num">
         {out && <strong className={styles.verdict} data-accepted={out.accepted ? "yes" : "no"}>{out.text}</strong>}
-        {out && " · "}{t.d.rc.line(rc.for, rc.against, rc.abstain)}
+        {out && " · "}{voteTally(v, t).summary}
       </span>
     );
   };
@@ -179,7 +178,7 @@ export async function TermNow({ term, startedOn }: { term: number; startedOn: st
                           {round.map((r) => (
                             <li key={r.vote.id} id={`v${r.vote.id}`}>
                               <Link href={`/votes/${r.vote.id}`}>{r.candidate ? t.person(r.candidate) : d.no(no.get(r.vote.id)!)}</Link>
-                              <span className="num"> — {t.d.rc.line(r.vote.roll_call.for, r.vote.roll_call.against, r.vote.roll_call.abstain)}</span>
+                              <span className="num"> — {voteTally(r.vote, t).summary}</span>
                             </li>
                           ))}
                         </ul>

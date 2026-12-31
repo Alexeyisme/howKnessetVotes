@@ -41,7 +41,7 @@ export function SiteHeader({ locale, brand, language, navigation, more, items, s
                 {LOCALES.map((l) => (
                   <a key={l} href={localize(l, here)} hrefLang={l} lang={l} aria-current={l === locale ? "true" : undefined}
                      onClick={(event) => {
-                       // Read at click time too: quiz answers can change via history.replaceState.
+                       // Read at click time too: the quiz can pin the question order via history.replaceState.
                        event.currentTarget.href = localize(l, path + window.location.search) + window.location.hash;
                      }}>{LANG_NAME[l]}</a>
                 ))}

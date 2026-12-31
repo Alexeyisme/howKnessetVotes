@@ -7,6 +7,7 @@ type Vote = {
   id: number; occurred_on: string; occurred_at: string | null; motion_type: string | null; stage: string | null;
   title_he: string; title_en?: string | null; title_ru?: string | null; title_ar?: string | null;
   roll_call: { for: number; against: number; abstain: number; total_records: number };
+  official_totals?: { for: number; against: number; abstain: number } | null;
   blocs?: { contested: boolean } | null;
   faction_sides?: { opposed: boolean } | null;
 };
@@ -16,7 +17,10 @@ export interface DayDigest<V extends Vote = Vote> { on: string; laws: V[]; motio
 /** The coalition and the opposition majorities differed; before a government, factions were on opposite sides. */
 export const contested = (v: Vote): boolean => !!v.blocs?.contested || (!v.blocs && !!v.faction_sides?.opposed);
 
-const cast = (v: Vote) => v.roll_call.for + v.roll_call.against + v.roll_call.abstain;
+const cast = (v: Vote) => {
+  const c = v.official_totals ?? v.roll_call;
+  return c.for + c.against + c.abstain;
+};
 
 /** Days with a final vote on a bill, newest first, at most `max`. In a day the contested laws come first, then the
  *  best attended. `finals` is the latest page of final votes: when it was cut (`more`), its oldest day may be

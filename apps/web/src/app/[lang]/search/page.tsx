@@ -6,7 +6,7 @@ import { SearchBox } from "@/components/SearchBox";
 import { Title } from "@/components/Title";
 import { AlignmentBadge, FactionName, PersonName } from "@/components/ui";
 import { listParties, listTopics, search, type BillSummary, type PartySummary, type VoteSummary } from "@/lib/api";
-import { verdict } from "@/lib/labels";
+import { billPassage, verdict, voteTally } from "@/lib/labels";
 import { getT } from "@/i18n/server";
 import styles from "./search.module.css";
 
@@ -55,18 +55,17 @@ export default async function SearchPage({ searchParams }: PageProps<"/[lang]/se
   const bill = (b: BillSummary) => (
     <li key={b.id}>
       <Link href={`/bills/${b.id}${suffix}`}><Title he={b.title_he} t={b} compact /></Link>
-      <span className="small muted">{t.d.common.term(b.term)} · {t.d.common.votesCount(b.votes)}{b.passed_third_reading && ` · ${t.d.common.passed}`}</span>
+      <span className="small muted">{t.d.common.term(b.term)} · {t.d.common.votesCount(b.votes)}{b.passed_third_reading && ` · ${billPassage(b, t)}`}</span>
     </li>
   );
   const vote = (v: VoteSummary) => {
     const out = verdict(v, t);
-    const rc = v.roll_call;
     return (
       <li key={v.id}>
         <Link href={`/votes/${v.id}${suffix}`}><Title he={v.title_he} t={v} compact /></Link>
         <span className="small muted num">
           {t.date(v.occurred_on)}{out && <> · <strong className={styles.verdict} data-accepted={out.accepted ? "yes" : "no"}>{out.text}</strong></>}
-          {rc.total_records > 0 && ` · ${t.d.rc.line(rc.for, rc.against, rc.abstain)}`}
+          {(v.official_totals || v.roll_call.total_records > 0) && ` · ${voteTally(v, t).summary}`}
         </span>
       </li>
     );

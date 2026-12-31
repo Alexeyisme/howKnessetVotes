@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 from hkv.api.common import (COUNT_COLUMNS, Counts, LISTED_FACTION, LISTED_PERSON, SCRIPT_LANG, VOTE_SELECT, VOTED_BILL, Conn, Meta, TitleQuery, VoteSummary,
                             counts, detect_script, majority, title_query, vote_summary)
-from hkv.api.entities import BILL_SELECT, BillSummary, FactionRef, attach_bill_sides, bill_summary
+from hkv.api.entities import BillSummary, FactionRef, attach_bill_sides, bill_select, bill_summary
 from hkv.api.names import PersonNames, TitleTranslations, TopicLabels, with_names
 from hkv.names import popular_laws
 from hkv.topics import RULES_VERSION, ar_norm, he_norm
@@ -161,11 +161,10 @@ def get_topic(slug: str, conn: Conn, term: int | None = None, matrix: Literal["c
     t = conn.execute(f"{topic_select(term is not None)} WHERE t.slug = %(slug)s", {"slug": slug, "term": term}).fetchone()
     if t is None:
         raise HTTPException(404, "topic not found")
-    bills = conn.execute(
-        f"""SELECT * FROM ({BILL_SELECT} WHERE EXISTS (SELECT 1 FROM bill_topic bt WHERE bt.bill_id = b.id AND bt.topic_id = %s AND bt.review_state <> 'rejected')
-               AND (%s::int IS NULL OR b.term_number = %s)
-               AND EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)) x ORDER BY last_vote_on DESC NULLS LAST LIMIT 20""",
-        (t["id"], term, term)).fetchall()
+    recent = bill_select("""EXISTS (SELECT 1 FROM bill_topic bt WHERE bt.bill_id = b.id AND bt.topic_id = %s AND bt.review_state <> 'rejected')
+                            AND (%s::int IS NULL OR b.term_number = %s)
+                            AND EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)""")
+    bills = conn.execute(f"{recent} ORDER BY last_vote_on DESC NULLS LAST LIMIT 20", (t["id"], term, term)).fetchall()
     aliases = {"ru": [], "en": [], "ar": []}
     for r in conn.execute("SELECT language, alias FROM topic_alias WHERE topic_id = %s AND language IN ('ru', 'en', 'ar') ORDER BY alias", (t["id"],)):
         aliases[r["language"]].append(r["alias"])
@@ -187,7 +186,7 @@ LAST_VOTE = "(SELECT max(v.occurred_on) FROM vote_subject vs JOIN vote v ON v.id
 
 
 def _bills(conn, ids: list[int]) -> list[BillSummary]:
-    rows = {r["id"]: r for r in conn.execute(f"{BILL_SELECT} WHERE b.knesset_bill_id = ANY(%s)", (ids,))} if ids else {}
+    rows = {r["id"]: r for r in conn.execute(bill_select("b.knesset_bill_id = ANY(%s)"), (ids,))} if ids else {}
     return [bill_summary(rows[i]) for i in ids if i in rows]
 
 
@@ -308,9 +307,9 @@ def search(conn: Conn, q: Annotated[str, Query(min_length=2, max_length=200)],
     if script == "number":
         num = int(q.strip())
         if section != "votes":
-            bills = [bill_summary(r) for r in conn.execute(
-                f"{BILL_SELECT} WHERE (%(term)s::int IS NULL OR b.term_number = %(term)s) AND "
-                "(b.knesset_bill_id = %(n)s OR b.private_number = %(n)s OR b.bill_number = %(n)s) LIMIT 20", {"n": num, "term": term})]
+            numbered = bill_select("""(%(term)s::int IS NULL OR b.term_number = %(term)s) AND
+                                      (b.knesset_bill_id = %(n)s OR b.private_number = %(n)s OR b.bill_number = %(n)s)""")
+            bills = [bill_summary(r) for r in conn.execute(f"{numbered} LIMIT 20", {"n": num, "term": term})]
         if section != "bills":
             votes = [v for v in _votes(conn, [num]) if term is None or v.term == term]
     elif tq := title_query(q):

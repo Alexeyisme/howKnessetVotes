@@ -1,6 +1,20 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { scoreParties, parseAnswers, latestFull, sharedQuestions } from '../src/lib/match.ts';
+import { scoreParties, parseAnswers, latestFull, sharedQuestions, quizProgress, quizShareUrl } from '../src/lib/match.ts';
+
+test('only the explicit share fragment contains answers, never the question URL or edit state', () => {
+  const url = new URL(quizShareUrl('https://example.org/en/match?term=25&a=fff&step=2#old', '7,5,3', ['f', 'a', 's']));
+  assert.deepEqual([...url.searchParams], [['term', '25'], ['q', '7,5,3']]);
+  assert.equal(url.hash, '#a=fas');
+  assert.deepEqual(quizProgress(url.hash.slice(1), 3), { answers: ['f','a','s'], index: 3, editing: false });
+});
+
+test('a legacy edit returns to results, while Back and invalid input are handled separately', () => {
+  assert.deepEqual(quizProgress('a=fa&step=0', 2), { answers: ['f','a'], index: 0, editing: true });
+  assert.equal(quizProgress('a=fa&step=0&edit=0', 2).editing, false);
+  assert.equal(quizProgress('a=f&step=2', 2).index, 1);
+  assert.deepEqual(quizProgress('a=fa&step=1', 1), { answers: [], index: 0, editing: false });
+});
 
 test('one comparable answer never ranks; missing, abstain, split and uncertain votes remain excluded', () => {
   const votes = ['for', 'abstain', 'mixed', 'none', 'ambiguous', undefined].map((s) => ({ stands: s ? { 1: s } : {} }));

@@ -1,4 +1,11 @@
-# Roadmap (updated 2026-12-25)
+# Roadmap (updated 2026-12-30)
+
+The [30 December site review](site-improvements.md) proposes 13 improvements with estimates,
+dependencies and acceptance checks. The release covers P0 items 1–5.
+The quiz keeps answers in the tab. Vote summaries carry the official decision and counts alongside the
+raw roll call. Bill filters distinguish a third reading from passage. Bill timelines include abstentions,
+and party histories span all lists in the selected term. See [deployment notes](deploy.md#statistics-umami)
+for the quiz privacy changes and the separate question of historical retention.
 
 ## Development priorities agreed 2026-12-24
 
@@ -85,7 +92,7 @@ The site answers the questions a voter asks, in plain words, before it shows tab
 ### Quiz and comparison improvements (2026-10-09)
 
 - `/match` scoring (`apps/web/src/lib/match.ts`): a faction is ranked only with at least 6 comparable answers; abstentions, splits, uncertain faction attribution and missing records are excluded, not counted as disagreement. Equal rates share a rank, each faction shows its coverage and the questions it agreed, differed or could not be compared on. Bloc labels (coalition/opposition) are gone from the ranking: they carried no date.
-- `/match` controls: Back, edit an answer from the results, progress kept in the URL (`step`), larger answer buttons fixed at the bottom on phones. Shared links are accepted only for contested final votes of one Knesset with at least 60 votes cast, each named once.
+- `/match` controls: Back, edit an answer from the results, progress kept in this tab (`sessionStorage`), larger answer buttons fixed at the bottom on phones. Shared links are accepted only for contested final votes of one Knesset with at least 60 votes cast, each named once.
 - Comparison endpoints accept `limit` (1–100) and a keyset `cursor`; `differences_total`, `differences_offset` and `next_cursor` describe the full list of disagreements, while the agreement rate still covers all shared votes. `/compare` shows the range and total with links to older pages.
 - Web tests: `npm test` (quiz scoring) runs in CI.
 - What the law does, on cards: final-vote cards (home, /votes, topic and party pages), quiz questions and comparison cards show the start of the Knesset's official summary, or where there is none our description of the sponsors' notes, labelled as on the bill page (`about` on bill refs: final votes, every reading in a comparison). Official summaries exist only for laws that passed, so early readings of bills that died often have none.

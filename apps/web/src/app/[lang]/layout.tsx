@@ -89,8 +89,24 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
           </p>
         </footer>
         <LangCookie locale={t.locale} />
-        {/* page-view counting (Umami, cookie-free; infra/compose.prod.yaml); it follows client-side navigation itself */}
-        {process.env.UMAMI_WEBSITE_ID && <Script src="/u/script.js" data-website-id={process.env.UMAMI_WEBSITE_ID} strategy="afterInteractive" />}
+        {/* Exclude shared-answer fragments. Also strip quiz queries from both fields, including
+            referrers from tabs that still have the old version of the quiz open. */}
+        {process.env.UMAMI_WEBSITE_ID && (
+          <>
+            <Script id="quiz-privacy" strategy="beforeInteractive">{`
+              window.cleanQuizUrls = function (_, event) {
+                for (const key of ["url", "referrer"]) {
+                  if (!event[key]) continue;
+                  const base = event[key].split(/[?#]/, 1)[0];
+                  if (base.endsWith("/match") || base.endsWith("/match/")) event[key] = base;
+                }
+                return event;
+              };
+            `}</Script>
+            <Script src="/u/script.js" data-website-id={process.env.UMAMI_WEBSITE_ID} data-exclude-hash="true"
+                    data-before-send="cleanQuizUrls" strategy="afterInteractive" />
+          </>
+        )}
       </body>
     </html>
   );

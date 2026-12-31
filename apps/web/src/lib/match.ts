@@ -19,6 +19,28 @@ export function parseAnswers(initial: string, length: number): Answer[] {
   return /^[fas]*$/.test(initial) && initial.length <= length ? initial.split("") as Answer[] : [];
 }
 
+export interface QuizProgress { answers: Answer[]; index: number; editing: boolean }
+
+/** A finished legacy link with a step was editing a single answer. */
+export function quizProgress(raw: string, length: number): QuizProgress {
+  const params = new URLSearchParams(raw);
+  const answers = parseAnswers(params.get("a") ?? "", length);
+  const step = params.get("step") ?? "";
+  const index = /^\d+$/.test(step) && Number(step) <= answers.length ? Number(step) : answers.length;
+  return { answers, index, editing: answers.length === length && index < length && params.get("edit") !== "0" };
+}
+
+/** Only explicit shares carry answers. Fragments stay out of HTTP requests and referrers. */
+export function quizShareUrl(href: string, questions: string, answers: Answer[]) {
+  const url = new URL(href);
+  const term = url.searchParams.get("term");
+  url.search = "";
+  if (term) url.searchParams.set("term", term);
+  url.searchParams.set("q", questions);
+  url.hash = "a=" + answers.join("");
+  return url.href;
+}
+
 export function scoreParties(votes: Pick<MatchVote, "stands">[], parties: MatchParty[], answers: Answer[]) {
   const scores = parties.map((p) => {
     const agreed: number[] = [], differed: number[] = [], excluded: number[] = [];

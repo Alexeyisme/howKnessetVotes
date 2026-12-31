@@ -11,8 +11,8 @@ from typing import Annotated, ClassVar, Literal
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel
 
-from hkv.api.common import (LISTED_FACTION, LISTED_PERSON, MAIN_MOTIONS, VOTE_SELECT, BillRef, Conn, DebateSides, Meta, MotionType, Stage, VoteSummary, attach_about, attach_sides,
-                            debate_sides, translated_title_match, vote_summary)
+from hkv.api.common import (FOR_AGAINST, LISTED_FACTION, LISTED_PERSON, MAIN_MOTIONS, VOTE_DECISION, VOTE_SELECT, BillRef, Conn, DebateSides,
+                            Meta, MotionType, Stage, VoteSummary, attach_about, attach_sides, debate_sides, translated_title_match, vote_summary)
 from hkv.api.names import (BallotFactionNames, ExplanationTranslations, FactionNames, PersonNames, ProseText, SummaryTranslations,
                            TitleTranslations, TopicLabels, with_names)
 from hkv.debate import FINAL_VOTE
@@ -214,7 +214,10 @@ class BillSummary(TitleTranslations):
     status_ar: str | None = None
     votes: int
     last_vote_on: dt.date | None
+    reached_third_reading: bool
+    third_reading_accepted: bool | None  # last valid adoption vote, independent of the bill status
     passed_third_reading: bool
+    passage_source: Literal["official", "derived", "bill_status"] | None
     source_url: str
     sides: DebateSides | None = None  # in lists (attach_bill_sides)
 
@@ -979,14 +982,44 @@ def faction_votes(faction_id: int, conn: Conn, stage: Annotated[list[Stage] | No
 
 BILL_STATUS: dict[str, dict[str, str]] = load_bill_statuses()   # Hebrew label → {en, ru, ar}
 
-BILL_SELECT = """
-    SELECT b.id AS pk, b.knesset_bill_id AS id, b.title_he, b.term_number AS term, b.origin_type AS origin, s.label_he AS status_he,
-           b.summary_he, b.published_on,
-           (SELECT count(*) FROM vote_subject vs WHERE vs.bill_id = b.id) AS votes,
-           (SELECT max(v.occurred_on) FROM vote_subject vs JOIN vote v ON v.id = vs.vote_id WHERE vs.bill_id = b.id) AS last_vote_on,
-           EXISTS (SELECT 1 FROM vote_subject vs JOIN vote v ON v.id = vs.vote_id LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
-                   WHERE vs.bill_id = b.id AND coalesce(k.stage, v.stage) = 'third') AS third
-    FROM bill b LEFT JOIN bill_status s ON s.knesset_status_id = b.status_id"""
+
+def bill_select(where: str) -> str:
+    """Compute histories only for matching bills. Rank valid final adoption motions first
+    in reverse timeline order. Other third readings establish the stage alone.
+    """
+    return f"""
+    WITH matching AS MATERIALIZED (
+        SELECT b.id AS pk, b.knesset_bill_id AS id, b.title_he, b.term_number AS term, b.origin_type AS origin,
+               b.status_id, b.summary_he, b.published_on
+        FROM bill b WHERE {where}
+    ), history AS (
+        SELECT vs.bill_id, count(*) AS votes, max(v.occurred_on) AS last_vote_on
+        FROM matching m JOIN vote_subject vs ON vs.bill_id = m.pk JOIN vote v ON v.id = vs.vote_id
+        GROUP BY vs.bill_id
+    ), third_reading AS (
+        SELECT DISTINCT ON (vs.bill_id) vs.bill_id, v.status = 'valid' AND {FINAL_VOTE} AS adoption,
+               o.is_accepted AS official,
+               (SELECT {VOTE_DECISION} FROM (
+                    SELECT {FOR_AGAINST} FROM ballot b WHERE b.vote_id = v.id AND o.vote_id IS NULL
+                ) c) AS accepted
+        FROM matching m JOIN vote_subject vs ON vs.bill_id = m.pk JOIN vote v ON v.id = vs.vote_id
+        LEFT JOIN vote_option_kind k ON k.knesset_option_id = v.for_option_id
+        LEFT JOIN vote_result_official o ON o.vote_id = v.id
+        WHERE coalesce(k.stage, v.stage) = 'third'
+        ORDER BY vs.bill_id, adoption DESC NULLS LAST, v.occurred_on DESC,
+                 (v.occurred_basis IS NOT DISTINCT FROM 'sitting_order') DESC, v.ordinal DESC NULLS FIRST, v.knesset_vote_id DESC
+    )
+    SELECT b.*, s.label_he AS status_he, coalesce(h.votes, 0) AS votes, h.last_vote_on, t.bill_id IS NOT NULL AS third,
+           CASE WHEN t.adoption THEN t.accepted END AS third_reading_accepted,
+           CASE WHEN t.adoption AND t.official THEN 'official'
+                WHEN t.adoption AND t.accepted THEN 'derived'
+                -- Status 118 confirms passage on a show of hands. With a contrary inferred vote,
+                -- require publication as law as well (2019559, 2024342). Never override an official decision.
+                WHEN t.adoption AND t.official IS NULL AND b.status_id = 118
+                     AND (t.accepted IS NULL OR b.published_on IS NOT NULL) THEN 'bill_status'
+           END AS passage_source
+    FROM matching b LEFT JOIN bill_status s ON s.knesset_status_id = b.status_id
+    LEFT JOIN history h ON h.bill_id = b.pk LEFT JOIN third_reading t ON t.bill_id = b.pk"""
 
 
 def attach_bill_sides(conn, bills: list[BillSummary]) -> None:
@@ -999,13 +1032,16 @@ def bill_summary(r: dict) -> BillSummary:
     status = BILL_STATUS.get((r["status_he"] or "").strip(), {})
     return BillSummary(id=r["id"], title_he=r["title_he"], term=r["term"], origin=r["origin"], status_he=r["status_he"],
                        status_en=status.get("en"), status_ru=status.get("ru"), status_ar=status.get("ar"),
-                       votes=r["votes"], last_vote_on=r["last_vote_on"], passed_third_reading=r["third"], source_url=BILL_URL.format(r["id"]))
+                       votes=r["votes"], last_vote_on=r["last_vote_on"], reached_third_reading=r["third"], third_reading_accepted=r["third_reading_accepted"],
+                       passed_third_reading=r["passage_source"] is not None, passage_source=r["passage_source"], source_url=BILL_URL.format(r["id"]))
 
 
 @router.get("/bills", response_model=Page[BillSummary])
 @with_names
 def list_bills(conn: Conn, q: Annotated[str | None, Query(min_length=2)] = None, term: int | None = None,
-               third_reading: bool | None = None, topic: str | None = None,
+               third_reading: Annotated[bool | None, Query(description="Reached a third reading, regardless of outcome")] = None,
+               passed: Annotated[bool | None, Query(description="Passed third reading by vote or confirmed bill status. False includes unknown and earlier stages.")] = None,
+               topic: str | None = None,
                limit: Annotated[int, Query(ge=1, le=100)] = 50, cursor: str | None = None):
     """Bills that were voted on in the plenum; newest vote first."""
     where, params = ["EXISTS (SELECT 1 FROM vote_subject vs WHERE vs.bill_id = b.id)"], {"limit": limit + 1}
@@ -1021,10 +1057,12 @@ def list_bills(conn: Conn, q: Annotated[str | None, Query(min_length=2)] = None,
     if topic:
         where.append("""EXISTS (SELECT 1 FROM bill_topic bt JOIN topic t ON t.id = bt.topic_id
                                 WHERE bt.bill_id = b.id AND t.slug = %(topic)s AND bt.review_state <> 'rejected')"""); params["topic"] = topic
-    inner = f"{BILL_SELECT} WHERE {' AND '.join(where)}"
+    inner = bill_select(" AND ".join(where))
     outer = ["true"]
     if third_reading is not None:
         outer.append("third = %(third)s"); params["third"] = third_reading
+    if passed is not None:
+        outer.append("(passage_source IS NOT NULL) = %(passed)s"); params["passed"] = passed
     if cursor:
         c_on, c_id = decode_cursor(cursor)
         outer.append("(last_vote_on, id) < (%(c_on)s::date, %(c_id)s)"); params.update(c_on=c_on, c_id=c_id)
@@ -1032,14 +1070,14 @@ def list_bills(conn: Conn, q: Annotated[str | None, Query(min_length=2)] = None,
     more, rows = len(rows) > limit, rows[:limit]
     data = [bill_summary(r) for r in rows]
     attach_bill_sides(conn, data)
-    return {"data": data, "meta": Meta(filters={"q": q, "term": term, "third_reading": third_reading, "topic": topic}),
+    return {"data": data, "meta": Meta(filters={"q": q, "term": term, "third_reading": third_reading, "passed": passed, "topic": topic}),
             "next_cursor": encode_cursor(rows[-1]["last_vote_on"], rows[-1]["id"]) if more else None}
 
 
 @router.get("/bills/{bill_id}", response_model=One[BillDetail])
 @with_names
 def get_bill(bill_id: int, conn: Conn):
-    r = conn.execute(f"{BILL_SELECT} WHERE b.knesset_bill_id = %s", (bill_id,)).fetchone()
+    r = conn.execute(bill_select("b.knesset_bill_id = %s"), (bill_id,)).fetchone()
     if r is None:
         raise HTTPException(404, "bill not found")
     initiators = conn.execute(
@@ -1150,14 +1188,13 @@ def get_party(slug: str, conn: Conn):
 
 
 PARTY_NOTE = ("A party links the factions it sat as in each Knesset (curated). A joint list belongs to every member party, "
-              "so its votes appear under each of them. Only factions with roll-call records are listed, and the newest Knesset's "
-              "factions before its first vote.")
+              "so its votes appear under each of them. All dated lists are included, even those without roll-call records.")
 
 
 def party_summary(conn, p: dict) -> PartySummary:
     rows = conn.execute(
         f"""{FACTION_SELECT} WHERE EXISTS (SELECT 1 FROM party_faction pf WHERE pf.faction_id = f.id AND pf.party_slug = %s)
-              AND {LISTED_FACTION} ORDER BY lower(f.valid), f.knesset_faction_id""", (p["slug"],)).fetchall()
+              ORDER BY lower(f.valid), f.knesset_faction_id""", (p["slug"],)).fetchall()
     factions = [faction_summary(r) for r in rows]
     return PartySummary(slug=p["slug"], name_he=p["name_he"], name_ru=p["name_ru"], name_en=p["name_en"], name_ar=p["name_ar"],
                         terms=sorted({f.term for f in factions}), factions=factions)

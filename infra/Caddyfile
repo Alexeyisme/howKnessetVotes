@@ -12,6 +12,16 @@
 {$SITE_DOMAIN} {
 	encode zstd gzip
 
+	# Old shared quiz URLs include answers in the query and redirect Location.
+	@legacyQuiz {
+		path /match /match/ /*/match /*/match/
+		query a=*
+	}
+	log_skip @legacyQuiz
+	# A tab opened before the change can still send the old URL as its referrer.
+	@quizReferrer header_regexp Referer /match/?[?]([^#]*&)?(a|%61)=
+	log_skip @quizReferrer
+
 	header {
 		Strict-Transport-Security "max-age=31536000"
 		X-Content-Type-Options nosniff

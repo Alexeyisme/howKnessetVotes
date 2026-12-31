@@ -12,8 +12,9 @@ export function switchTerm(path: string, query: string, term: string, range?: { 
   const section = path.slice(1);
   if (path === "/" || path === "/match") return sectionPath(section, term);
   if (section === "parties" || section === "factions") return sectionPath("parties", term);
-  // An individual vote, bill or member may not exist in the new term.
-  if (!["votes", "bills", "members", "compare", "topics", "search"].includes(section) && !section.startsWith("topics/")) {
+  // Party and topic pages span terms even when there are no matching records.
+  if (!["votes", "bills", "members", "compare", "topics", "search"].includes(section)
+      && !section.startsWith("topics/") && !section.startsWith("parties/")) {
     const parent = section.split("/")[0];
     return sectionPath(["members", "bills"].includes(parent) ? parent : "votes", term);
   }

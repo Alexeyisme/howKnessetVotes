@@ -51,6 +51,27 @@ console on knessetvotes.org run `localStorage.setItem("umami.disabled", 1)` to s
 Its tables are in a separate `umami` database of the same Postgres; the nightly backup covers only `knesset`, so
 the statistics are not backed up (Hetzner server backups still copy the whole disk).
 
+### Quiz privacy
+
+The quiz stores progress in `sessionStorage` for the current tab. If storage is blocked, progress
+lasts until the page is left or reloaded. An explicit share puts answers after `#`. Only the term and
+question order are needed by the server. Umami excludes fragments and strips quiz parameters from
+both the page URL and the referrer, including referrals from tabs left open on a previous release.
+
+A legacy link still sends its original query on the first request. Caddy skips access logging for
+these requests and for referrers with old quiz answers. nginx bypasses cached HTML and Next.js
+redirects to the fragment format before analytics loads. **After deploying this change, restart
+both bind-mounted configurations** with `scripts/prod.sh restart cache caddy` on the server.
+Check the redirect and verify that a clean quiz URL still uses the micro-cache. Use synthetic
+answers only in a local test, never in a production query.
+
+Deploying does not remove earlier records. The Umami database has no automatic expiry configured
+here. Caddy logs rotate by size. Review Umami URL and referrer queries, retained access logs and
+any disk snapshots separately. Use aggregate counts only. Get approval before deleting or
+redacting historical records.
+
+### Umami setup
+
 One-time setup (done once per server):
 
 1. Cloudflare DNS: `A` record `stats` → the server address (same as `knessetvotes.org`), proxied (like `www`).
@@ -78,8 +99,9 @@ expected status once the containers are back. If that fails, the new version is 
 `scripts/smoke.sh` also runs on its own, against the live site or `scripts/smoke.sh http://localhost:3000`.
 
 Without the `hkv` alias (a new machine): `ssh-add ~/.ssh/hkv_hetzner && HKV_HOST=deploy@<hkv-1 address> scripts/deploy.sh`.
-After a change to `infra/Caddyfile`, also `scripts/prod.sh restart caddy`: the file is bind-mounted, and the running
-container keeps the old one.
+After a change to `infra/Caddyfile` or `infra/nginx-cache.conf`, restart the affected services
+(`scripts/prod.sh restart cache caddy` for both). These files are bind-mounted and rsync replaces them,
+so running containers keep the old versions.
 
 ## Scheduled jobs (systemd on the server, units in [infra/systemd](../infra/systemd))
 

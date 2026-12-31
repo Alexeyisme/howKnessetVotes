@@ -10,6 +10,23 @@ export function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const first = pathname.split("/")[1];
 
+  // Old quiz links sent answers in the query. Redirect before rendering or loading analytics.
+  if ((pathname === "/match" || (isLocale(first) && pathname === `/${first}/match`)) &&
+      (request.nextUrl.searchParams.has("a") || request.nextUrl.searchParams.has("step"))) {
+    const url = request.nextUrl.clone();
+    const answers = url.searchParams.get("a") ?? "";
+    const step = url.searchParams.get("step") ?? "";
+    url.searchParams.delete("a");
+    url.searchParams.delete("step");
+    if (url.searchParams.has("q") && /^[fas]{1,12}$/.test(answers)) {
+      url.hash = "a=" + answers + (/^\d{1,2}$/.test(step) ? "&step=" + step : "");
+    }
+    const res = NextResponse.redirect(url);
+    res.headers.set("Cache-Control", "private, no-store");
+    res.headers.set("Referrer-Policy", "no-referrer");
+    return res;
+  }
+
   if (isLocale(first)) {
     const headers = new Headers(request.headers);
     headers.set(PATH_HEADER, (pathname.slice(first.length + 1) || "/") + search);

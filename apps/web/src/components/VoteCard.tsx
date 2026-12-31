@@ -3,7 +3,7 @@ import Link from "./Link";
 import { Sides } from "./Sides";
 import { Title } from "./Title";
 import type { FactionNames, VoteSummary } from "@/lib/api";
-import { bidiSafe, missingRollCallText, partialTurnout, verdict } from "@/lib/labels";
+import { bidiSafe, missingRollCallText, partialTurnout, verdict, voteTally } from "@/lib/labels";
 import { speakerRound } from "@/lib/speaker";
 import { voteKind, type VoteKind } from "@/lib/voteKinds";
 import { voteKindText } from "@/i18n/content/voteKinds";
@@ -25,8 +25,7 @@ export async function VoteCard({ vote, term, showMotion = false, note, brief = f
   { vote: VoteSummary; term?: string; showMotion?: boolean; note?: React.ReactNode; /** the card above already explained this kind of vote */ brief?: boolean;
     /** on a phone: the outcome, the title and the tally only (the home page, where a full card was a screen each) */ compact?: boolean }) {
   const t = await getT();
-  const rc = vote.roll_call;
-  const cast = rc.for + rc.against + rc.abstain;
+  const { counts: rc, cast, line, source, note: discrepancy, rawLine } = voteTally(vote, t);
   const round = await speakerRound(vote);
   const out = round ? null : verdict(vote, t);
   const candidate = round?.find((r) => r.vote.id === vote.id)?.candidate;
@@ -62,7 +61,7 @@ export async function VoteCard({ vote, term, showMotion = false, note, brief = f
         ) : out ? (
           <span className={styles.verdict} data-accepted={out.accepted ? "yes" : "no"}>{out.text}</span>
         ) : (
-          <span className="small muted">{rc.total_records > 0 ? t.d.rc.line(rc.for, rc.against, rc.abstain) : missingRollCallText(vote.method, t)}</span>
+          <span className="small muted">{vote.roll_call.total_records > 0 ? line : missingRollCallText(vote.method, t)}</span>
         )}
         <Title he={vote.title_he} t={vote} compact className={styles.title} />
         {candidate && t.locale !== "he" && <span className="small">{t.d.vote.round.candidate} {t.person(candidate)}</span>}
@@ -76,21 +75,24 @@ export async function VoteCard({ vote, term, showMotion = false, note, brief = f
         )}
         {cast > 0 && (
           <>
-            <span className={styles.bar} role="img" aria-label={`${t.d.rc.line(rc.for, rc.against, rc.abstain)}; ${t.d.rc.cast120(cast)}`}>
+            <span className={styles.bar} role="img" aria-label={`${line}; ${t.d.rc.cast120(cast)}`}>
               {segments.map((s) => s.n > 0 && (
                 <span key={s.key} className={`${styles.seg} ${s.cls}`} style={{ width: `${(100 * s.n) / PLENUM}%` }} title={`${s.label}: ${s.n}`} />
               ))}
             </span>
             <span className={`small num ${styles.counts}`}>
-              {t.d.rc.line(rc.for, rc.against, rc.abstain)} <span className="muted">· {t.d.rc.cast120(cast)}</span>
+              {line} <span className="muted">· {t.d.rc.cast120(cast)} · {source}</span>
             </span>
           </>
         )}
-        {vote.blocs?.contested && (
+        {(rawLine || discrepancy) && (
+          <span className="small">{rawLine && <>{t.d.vote.rollCallLabel} · {rawLine}. </>}{discrepancy}</span>
+        )}
+        {!rawLine && vote.blocs?.contested && (
           <span className={`small num ${styles.blocs}`}>{t.d.blocs.short(vote.blocs.coalition, vote.blocs.opposition)}</span>
         )}
         {/* no government on the vote date (a new Knesset before its government): how the factions divided instead */}
-        {!vote.blocs && vote.faction_sides?.opposed && (named ? (
+        {!rawLine && !vote.blocs && vote.faction_sides?.opposed && (named ? (
           <>
             <span className={`small ${styles.blocs}`}>{t.d.rc.for}: <span className={styles.sideNames}>{names(vote.faction_sides.for_factions!)}</span></span>
             <span className={`small ${styles.blocs}`}>{t.d.rc.against}: <span className={styles.sideNames}>{names(vote.faction_sides.against_factions!)}</span></span>
@@ -99,7 +101,7 @@ export async function VoteCard({ vote, term, showMotion = false, note, brief = f
           <span className={`small num ${styles.blocs}`}>{t.d.blocs.factions(vote.faction_sides.for, vote.faction_sides.against)}</span>
         ))}
         {/* "44 for, 0 against" by one side alone is not agreement */}
-        {partial && <span className={`small num ${styles.blocs}`}>{t.d.blocs.voted(partial.voted, partial.total)}</span>}
+        {!rawLine && partial && <span className={`small num ${styles.blocs}`}>{t.d.blocs.voted(partial.voted, partial.total)}</span>}
         {note && <span className={`small ${styles.note}`}>{note}</span>}
         {sides && <span className={styles.more} style={{ display: "contents" }}><Sides sides={sides} /></span>}
         {sideCounts && <span className={`small muted num ${styles.more}`}>{sideCounts}</span>}

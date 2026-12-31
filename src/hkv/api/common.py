@@ -19,7 +19,7 @@ from hkv.topics import HE_PREFIX, he_norm
 DEFAULT_DB = "postgresql://knesset:knesset@localhost:5433/knesset"
 VOTE_CARD = "https://main.knesset.gov.il/Activity/plenum/Votes/Pages/vote.aspx?voteId={}"
 
-# Lists, search and party pages show MKs and factions with roll-call records. The newest Knesset's MKs and factions
+# Lists and search show MKs and factions with roll-call records. The newest Knesset's MKs and factions
 # are listed before their first vote too, so a new Knesset is visible from the day it is sworn in (26th: 2026-11-10).
 # SQL conditions on `p` (person) and `f` (faction).
 LISTED_PERSON = """(EXISTS (SELECT 1 FROM ballot b WHERE b.person_id = p.id)
@@ -82,6 +82,7 @@ class BillAbout(SummaryTranslations, ExplanationTranslations):
 class BillRef(TitleTranslations):
     id: int
     title_he: str
+    published_on: dt.date | None = None
     topics: list[str] = []            # topic slugs (rule-based or official), e.g. to spread a selection over topics
     sides: DebateSides | None = None  # final votes only (attach_sides)
     about: BillAbout | None = None    # final votes only (attach_sides)
@@ -120,6 +121,11 @@ class FactionSides(BaseModel):
 
 
 class VoteSummary(TitleTranslations):
+    """The decision is official when official_totals.is_accepted is set. Otherwise is_accepted
+    uses official counts if available, then the roll call. A null decision is unknown or inapplicable
+    (e.g. a cancelled vote or one candidate's tally in a multi-candidate Speaker election).
+    Roll-call, faction and bloc figures always describe recorded ballots, including any exclusions.
+    """
     id: int
     occurred_on: dt.date
     occurred_at: dt.datetime | None
@@ -133,6 +139,10 @@ class VoteSummary(TitleTranslations):
     status: str
     bills: list[BillRef]
     roll_call: Counts
+    official_totals: OfficialTotals | None
+    is_accepted: bool | None
+    totals_match: bool | None  # official totals vs counted records, null if either source is missing
+    excluded_from_official_total: int  # records the legacy source marks as not in the official totals
     blocs: Blocs | None = None
     faction_sides: FactionSides | None = None
     source_url: str
@@ -167,9 +177,6 @@ class MemberWithoutRecord(PersonNames):
 
 class VoteDetail(VoteSummary):
     members_without_records: list[MemberWithoutRecord] = []
-    official_totals: OfficialTotals | None
-    totals_match: bool | None  # official totals vs roll-call records counted by the source
-    excluded_from_official_total: int  # records the legacy source marks as not in the official totals
     by_faction: list[FactionBreakdown]
     factions_without_records: list[FactionWithoutRecords] = []  # empty when the vote has no roll call at all
     mentioned_bills: list[BillRef] = []  # a vote not on a bill whose title names a voted bill (mentioned_bills())
@@ -234,12 +241,30 @@ Conn = Annotated[Connection, Depends(db)]
 COUNTS_NOTE = ("roll_call counts roll-call records only. MKs without a record are not counted and are not 'absent'. "
                "Official totals exist only for votes up to 2021-07 (legacy source).")
 
-COUNT_COLUMNS = """count(*) FILTER (WHERE b.choice = 'for') AS n_for,
-                   count(*) FILTER (WHERE b.choice = 'against') AS n_against,
+FOR_AGAINST = """count(*) FILTER (WHERE b.choice = 'for') AS n_for,
+                 count(*) FILTER (WHERE b.choice = 'against') AS n_against"""
+COUNT_COLUMNS = f"""{FOR_AGAINST},
                    count(*) FILTER (WHERE b.choice = 'abstain') AS n_abstain,
                    count(*) FILTER (WHERE b.participation = 'present_not_voting') AS n_present,
                    count(*) FILTER (WHERE b.participation NOT IN ('cast', 'present_not_voting')) AS n_other,
                    count(*) AS n_total"""
+
+# Use the same decision in vote summaries and the bill filter. An explicit decision wins even
+# when the numbers suggest otherwise. Without one, the site infers a result only with a tally.
+VOTE_DECISION = """coalesce(o.is_accepted, CASE
+    WHEN coalesce(o.for_count, c.n_for) + coalesce(o.against_count, c.n_against) = 0 THEN NULL
+    WHEN coalesce(v.derived_motion, k.motion_type, v.motion_type) = 'no_confidence' THEN coalesce(o.for_count, c.n_for) >= 61
+    ELSE coalesce(o.for_count, c.n_for) > coalesce(o.against_count, c.n_against) END)"""
+
+# The source may mark every candidate in a Speaker election "accepted". Keep those flags
+# in official_totals, but the individual tallies have no verdict (see web lib/voteKinds.ts).
+SPEAKER_ROUND = """strpos(v.title_he, 'בחירת') > 0
+    AND v.title_he ~ 'בחירת (יושב|יושבת)[[:space:]-]ראש הכנסת|בחירת יו"ר הכנסת'
+    AND coalesce(v.derived_motion, k.motion_type, v.motion_type) IS DISTINCT FROM 'confidence'
+    AND NOT EXISTS (SELECT 1 FROM vote_subject s WHERE s.vote_id = v.id)
+    AND EXISTS (SELECT 1 FROM vote peer WHERE peer.occurred_on = v.occurred_on
+                AND peer.title_he = v.title_he AND peer.id <> v.id)"""
+
 
 def _side(column: str) -> str:
     """The factions of one side as [{id, name_he}], in the stored order."""
@@ -258,15 +283,25 @@ VOTE_SELECT = f"""
     SELECT v.knesset_vote_id AS id, v.occurred_on, v.occurred_at, v.term_number, v.title_he, v.subject_he,
            coalesce(v.for_option_he, v.legacy_item_he) AS for_option_he,
            coalesce(v.derived_motion, k.motion_type, v.motion_type) AS motion_type, coalesce(k.stage, v.stage) AS stage, v.method, v.status,
-           coalesce((SELECT json_agg(json_build_object('id', b.knesset_bill_id, 'title_he', b.title_he, 'topics', array(
+           coalesce((SELECT json_agg(json_build_object('id', b.knesset_bill_id, 'title_he', b.title_he, 'published_on', b.published_on, 'topics', array(
                          SELECT t.slug FROM bill_topic bt JOIN topic t ON t.id = bt.topic_id
                          WHERE bt.bill_id = b.id AND bt.review_state <> 'rejected' ORDER BY t.sort)) ORDER BY b.knesset_bill_id)
                      FROM vote_subject s JOIN bill b ON b.id = s.bill_id WHERE s.vote_id = v.id), '[]') AS bills,
+           o.for_count, o.against_count, o.abstain_count, o.is_accepted AS official_accepted, o.source AS official_source,
+           CASE WHEN v.status = 'valid' AND NOT ({SPEAKER_ROUND}) THEN {VOTE_DECISION} END AS is_accepted,
            c.*, vb.coalition_for, vb.coalition_against, vb.coalition_abstain, vb.opposition_for, vb.opposition_against,
            vb.opposition_abstain, vb.contested, vf.factions_for, vf.factions_against, vf.opposed, vf.factions_voted, vf.factions_total,
            {_side('for_factions')}, {_side('against_factions')}
     {VOTE_FROM}
-    CROSS JOIN LATERAL (SELECT {COUNT_COLUMNS} FROM ballot b WHERE b.vote_id = v.id) c"""
+    LEFT JOIN vote_result_official o ON o.vote_id = v.id
+    CROSS JOIN LATERAL (
+        SELECT {COUNT_COLUMNS},
+               count(*) FILTER (WHERE b.counted_in_official_total IS FALSE) AS excluded,
+               count(*) FILTER (WHERE b.choice = 'for' AND b.counted_in_official_total IS NOT FALSE) AS counted_for,
+               count(*) FILTER (WHERE b.choice = 'against' AND b.counted_in_official_total IS NOT FALSE) AS counted_against,
+               count(*) FILTER (WHERE b.choice = 'abstain' AND b.counted_in_official_total IS NOT FALSE) AS counted_abstain
+        FROM ballot b WHERE b.vote_id = v.id
+    ) c"""
 
 
 def counts(r: dict) -> Counts:
@@ -286,10 +321,17 @@ def majority(c: Counts) -> str:
 
 
 def vote_summary(r: dict) -> VoteSummary:
+    official, match = None, None
+    if r["official_source"] is not None:
+        official = OfficialTotals(for_=r["for_count"], against=r["against_count"], abstain=r["abstain_count"],
+                                  is_accepted=r["official_accepted"], source=r["official_source"])
+        if r["n_total"]:
+            match = (r["counted_for"], r["counted_against"], r["counted_abstain"]) == (official.for_, official.against, official.abstain)
     return VoteSummary(id=r["id"], occurred_on=r["occurred_on"], occurred_at=r["occurred_at"], term=r["term_number"],
                        title_he=r["title_he"], subject_he=r["subject_he"], question_he=r["for_option_he"],
                        motion_type=r["motion_type"], stage=r["stage"], method=r["method"], status=r["status"],
                        bills=[BillRef(**b) for b in r["bills"]], roll_call=counts(r), blocs=blocs(r),
+                       official_totals=official, is_accepted=r["is_accepted"], totals_match=match, excluded_from_official_total=r["excluded"],
                        faction_sides=None if r.get("opposed") is None else FactionSides(for_=r["factions_for"], against=r["factions_against"], opposed=r["opposed"],
                                                                                              voted=r.get("factions_voted"), total=r.get("factions_total"),
                                                                                              for_factions=r.get("for_factions") or [], against_factions=r.get("against_factions") or []),
